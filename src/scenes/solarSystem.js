@@ -1,0 +1,461 @@
+/**
+ * 太阳系场景：太阳 + 八大行星 + 土星环 + 木星环 + 月球 + 小行星带
+ * - 完整三维轨道根数：偏心率 e、近日点经度 ϖ、轨道倾角 i、升交点经度 Ω（非共面真实轨道）
+ * - 开普勒方程牛顿迭代，公转周期遵循第三定律 n ∝ a^(-3/2)
+ * - 画质预设驱动：纹理尺寸 / 网格精度 / 陨石与环粒子数量
+ * - 小行星带 = 实例化 3D 陨石（差速公转+翻滚）+ 远景尘埃；行星环 = 粒子冰砾（含卡西尼缝）
+ */
+import * as THREE from 'three';
+import {
+  rockyTexture,
+  earthTexture,
+  saturnRingTexture,
+  softDotTexture,
+  glowTexture,
+  mulberry32,
+  createNoise
+} from '../textures/procedural.js';
+import { createSunMaterial, createGasGiantMaterial, createCloudMaterial } from '../materials/dynamic.js';
+import { realTex } from '../textures/realMaps.js';
+import { tagPickable, atmosphereGlow } from '../core/util.js';
+import { keplerState, ellipsePoints } from '../core/kepler.js';
+import { getQuality } from '../core/quality.js';
+
+const DEG = Math.PI / 180;
+const TAU = Math.PI * 2;
+
+// a=半长轴 e=偏心率 inc=轨道倾角 node=升交点经度 varpi=近日点经度
+// tilt=自转轴倾角 spin=自转速度（金星为负=逆行）—— 轨道要素取真实值
+const PLANETS = [
+  {
+    key: 'mercury', name: '水星 ☿', radius: 0.42, a: 11, e: 0.2056, inc: 7.0, node: 48.3, varpi: 77 * DEG, tilt: 0.03 * DEG, spin: 0.03,
+    tex: () => rockyTexture({ base: '#9c8e7e', shades: ['#6e635a', '#b0a292', '#57504a', '#c2b5a4'], craters: 170, seed: 11, size: getQuality().texSize }),
+    desc: '距离太阳最近的行星，轨道偏心率高达 0.206（八大行星中最扁），轨道面还偏离黄道 7°，表面昼夜温差超过 600℃。'
+  },
+  {
+    key: 'venus', name: '金星 ♀', radius: 0.85, a: 14.5, e: 0.0068, inc: 3.4, node: 76.7, varpi: 131 * DEG, tilt: 2.6 * DEG, spin: -0.015, atmo: [0xffdf9e, 0.9],
+    dyn: {
+      colA: '#f8ecc8', colB: '#c8a060', colC: '#e8d0a0', colD: '#d8c8a8', rim: '#ffdf9e',
+      flow: 0.1, bands: 4,
+      map: realTex('venus') || null,
+      mapBump: realTex('venusBump') || null
+    },
+    desc: '被浓密的二氧化碳大气与硫酸云层包裹，温室效应使其成为太阳系最热的行星。云顶以远超自转的速度超速流动（动态渲染），云层纹理下隐约可见雷达测绘的地形阴影。'
+  },
+  {
+    key: 'earth', name: '地球 ♁', radius: 0.9, a: 18.5, e: 0.0167, inc: 0.0, node: 0.0, varpi: 103 * DEG, tilt: 23.4 * DEG, spin: 0.4, atmo: [0x7fb4ff, 1.3],
+    tex: () => earthTexture(11, getQuality().texSize),
+    desc: '目前已知唯一存在生命的星球，71% 的表面被海洋覆盖。地球轨道面即黄道面（倾角 0°），注意观察大气边缘的瑞利散射蓝辉光。'
+  },
+  {
+    key: 'mars', name: '火星 ♂', radius: 0.62, a: 23, e: 0.0934, inc: 1.85, node: 49.6, varpi: 336 * DEG, tilt: 25.2 * DEG, spin: 0.38, atmo: [0xff9a70, 0.4],
+    tex: () => rockyTexture({ base: '#c1583a', shades: ['#7a3520', '#a34a2c', '#d97a4e', '#e89a6a'], craters: 90, polar: 0.085, seed: 13, size: getQuality().texSize }),
+    desc: '红色的荒漠行星，拥有太阳系最高的火山——奥林帕斯山，两极覆盖着二氧化碳干冰极冠。'
+  },
+  {
+    key: 'jupiter', name: '木星 ♃', radius: 3.1, a: 34, e: 0.0484, inc: 1.3, node: 100.5, varpi: 14 * DEG, tilt: 3.1 * DEG, spin: 0.95, atmo: [0xd8b28a, 0.35], faintRing: true,
+    dyn: {
+      colA: '#f2e8d8', colB: '#96562e', colC: '#c8823e', colD: '#8fa0b5', rim: '#e8cfa8',
+      flow: 0.05, bands: 9,
+      spot: { lat: -20, lon: 126, w: 0.3, col: '#c96a28' },
+      smallSpots: [
+        { lat: 18, lon: 40, w: 0.07, col: '#f4ead8' },
+        { lat: -34, lon: 250, w: 0.055, col: '#efe4d0' },
+        { lat: 40, lon: 190, w: 0.05, col: '#f0e6d4' }
+      ]
+    },
+    desc: '太阳系最大的行星。条带为动态渲染：不同纬度的急流以不同速度流动，大红斑涡旋在缓慢旋转。它还拥有一圈紧贴行星的暗淡尘埃环（约 1.40~1.62 R_J），与小行星带并不相交。'
+  },
+  {
+    key: 'saturn', name: '土星 ♄', radius: 2.7, a: 45, e: 0.0542, inc: 2.49, node: 113.7, varpi: 93 * DEG, tilt: 26.7 * DEG, spin: 0.9, ring: true, atmo: [0xe6d3a8, 0.3],
+    dyn: {
+      colA: '#f4e6c2', colB: '#b08a50', colC: '#d8b878', colD: '#a8b0a0', rim: '#e6d3a8',
+      flow: 0.035, bands: 8,
+      smallSpots: [{ lat: 42, lon: 80, w: 0.06, col: '#f8eed4' }]
+    },
+    desc: '以壮观的冰质光环著称，平均密度比水还低。光环由无数冰砾与岩屑构成——放大观察可以看到单独的颗粒，卡西尼缝处几乎没有物质。'
+  },
+  {
+    key: 'uranus', name: '天王星 ♅', radius: 1.7, a: 56, e: 0.0472, inc: 0.77, node: 74.0, varpi: 173 * DEG, tilt: 97.8 * DEG, spin: 0.55, atmo: [0xa8e4ea, 0.5],
+    dyn: {
+      colA: '#c8ecf0', colB: '#5a9aa8', colC: '#8ec4cc', colD: '#b8d8dc', rim: '#a8e4ea',
+      flow: 0.02, bands: 3
+    },
+    desc: '一颗"躺着"自转的冰巨星，自转轴倾角约 98°，可能源于远古的巨型撞击。'
+  },
+  {
+    key: 'neptune', name: '海王星 ♆', radius: 1.65, a: 66, e: 0.0086, inc: 1.77, node: 131.8, varpi: 48 * DEG, tilt: 28.3 * DEG, spin: 0.62, atmo: [0x6f9fff, 0.6],
+    dyn: {
+      colA: '#4a7de0', colB: '#16276e', colC: '#2e4ab0', colD: '#7a9ae8', rim: '#6f9fff',
+      flow: 0.09, bands: 5,
+      spot: { lat: -40, lon: 200, w: 0.22, col: '#0e1848' },
+      smallSpots: [{ lat: 25, lon: 60, w: 0.07, col: '#8aa8f0' }]
+    },
+    desc: '太阳系最远的行星，拥有超音速的强风（动态渲染的快速流动条带），深蓝色来自大气中的甲烷，偶现大暗斑风暴。'
+  }
+];
+
+const SUN_DESC = '太阳系的中心恒星（G 型主序星）。表面叠加 NASA 真实贴图与动态渲染：对流米粒组织不断翻滚、黑子随磁场缓慢演化，并呈现真实的临边昏暗与差速自转。';
+const MOON_DESC = '地球唯一的天然卫星，沿椭圆轨道潮汐锁定运行，永远以同一面朝向地球。';
+
+/** 用方向哈希噪声制作不规则陨石几何（同方向同位移 → 无裂缝） */
+function makeRockGeometry(seed, detail = 1) {
+  const geo = new THREE.IcosahedronGeometry(1, detail);
+  const pos = geo.attributes.position;
+  const v = new THREE.Vector3();
+  const { fbm } = createNoise(mulberry32(seed));
+  for (let i = 0; i < pos.count; i++) {
+    v.fromBufferAttribute(pos, i).normalize();
+    const n = fbm(v.x * 2 + 8, (v.y + v.z) * 2 + 3, 3, 64);
+    const s = 0.68 + n * 0.6;
+    pos.setXYZ(i, v.x * s, v.y * s * 0.85, v.z * s);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/** 实例化小天体集合（小行星带陨石 / 行星环冰砾共用） */
+function makeInstancedSwarm({ geometry, color, count, sample, brightness = 0.15 }) {
+  const mat = new THREE.MeshStandardMaterial({ color, roughness: 1, metalness: 0, flatShading: true });
+  const im = new THREE.InstancedMesh(geometry, mat, count);
+  im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  im.frustumCulled = false; // 实例分散在各处，禁用视锥剔除防止整体消失
+  const data = [];
+  const c = new THREE.Color();
+  for (let k = 0; k < count; k++) {
+    const d = sample(k);
+    d.idx = k;
+    d.im = im;
+    data.push(d);
+    c.setScalar(1 - brightness / 2 + Math.random() * brightness);
+    im.setColorAt(k, c);
+  }
+  if (im.instanceColor) im.instanceColor.needsUpdate = true;
+  return { im, data };
+}
+
+export function createSolarSystem() {
+  const q = getQuality();
+  const group = new THREE.Group();
+  const pickables = [];
+  const movers = [];    // 开普勒轨道运动体
+  const spinners = [];  // 自转
+  const swarms = [];    // 实例化小天体集合（陨石/冰砾）
+  const dynamics = [];  // 动态着色器材质（uTime 驱动）
+  const rand = mulberry32(2024);
+
+  group.add(new THREE.AmbientLight(0x8899bb, 0.45));
+  const sunLight = new THREE.PointLight(0xfff0dd, 3200, 0, 2);
+  group.add(sunLight);
+
+  // ── 太阳（NASA 贴图 + 动态着色器：对流米粒/黑子/临边昏暗/差速自转） ──
+  const sunMat = createSunMaterial(realTex('sun') || null);
+  dynamics.push(sunMat);
+  const sun = new THREE.Mesh(
+    new THREE.SphereGeometry(5, q.segSun, Math.round(q.segSun * 0.65)),
+    sunMat
+  );
+  tagPickable(sun, { name: '太阳 ☀️', desc: SUN_DESC, focusRadius: 5 });
+  group.add(sun);
+  pickables.push(sun);
+
+  const glow1 = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: glowTexture('255,190,90'), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.85
+  }));
+  glow1.scale.set(20, 20, 1);
+  sun.add(glow1);
+  const glow2 = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: glowTexture('255,150,60'), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.3
+  }));
+  glow2.scale.set(40, 40, 1);
+  sun.add(glow2);
+
+  // ── 行星 ──
+  const K = 20; // 开普勒常数（地球年约 25 秒）
+  let moonMesh = null;
+  let saturnHolder = null;
+  let saturnRingMat = null;
+
+  for (const p of PLANETS) {
+    const holder = new THREE.Group();
+    const seg = q.segPlanet;
+    // 真实 NASA 贴图优先，离线回退程序化
+    const realMap = realTex(p.key);
+    const realBump = realTex(p.key + 'Bump');
+    let material;
+    if (p.dyn) {
+      material = createGasGiantMaterial({ ...p.dyn, map: realMap || null });
+      dynamics.push(material);
+    } else {
+      const params = { map: realMap || p.tex(), roughness: 1, metalness: 0 };
+      if (realMap) params.map = realMap;
+      if (realBump) {
+        params.bumpMap = realBump;
+        params.bumpScale = Math.max(0.015, p.radius * 0.05);
+      }
+      material = new THREE.MeshStandardMaterial(params);
+    }
+    const mesh = new THREE.Mesh(
+      new THREE.SphereGeometry(p.radius, seg, Math.round(seg * 0.7)),
+      material
+    );
+    holder.add(mesh);
+    holder.rotation.z = p.tilt; // 真实自转轴倾角
+    group.add(holder);
+    tagPickable(mesh, { name: p.name, desc: p.desc, focusRadius: p.ring ? p.radius * 2.3 : p.radius });
+    pickables.push(mesh);
+    spinners.push({ mesh, s: p.spin });
+
+    // 椭圆轨道线（完整三维轨道根数：倾角 + 升交点）
+    group.add(new THREE.LineLoop(
+      new THREE.BufferGeometry().setFromPoints(ellipsePoints(p.a, p.e, p.varpi, 256, p.inc * DEG, p.node * DEG)),
+      new THREE.LineBasicMaterial({ color: 0x3a4a6a, transparent: true, opacity: 0.5 })
+    ));
+
+    movers.push({
+      obj: holder, a: p.a, e: p.e, inc: p.inc * DEG, node: p.node * DEG, varpi: p.varpi,
+      n: K / Math.pow(p.a, 1.5), M0: rand() * TAU
+    });
+
+    if (p.atmo) {
+      mesh.add(atmosphereGlow(p.radius * 1.045, p.atmo[0], p.atmo[1]));
+    }
+
+    if (p.key === 'earth') {
+      // 夜面城市灯光（真实 NASA 数据，自发光）
+      const lights = realTex('earthLights');
+      if (lights && !p.dyn) {
+        material.emissiveMap = lights;
+        material.emissive = new THREE.Color(0xffddaa);
+        material.emissiveIntensity = 0.5;
+      }
+      // 云层（真实 NASA 云图 + 动态演化）
+      const cloudMat = createCloudMaterial(realTex('earthClouds') || null);
+      dynamics.push(cloudMat);
+      const clouds = new THREE.Mesh(
+        new THREE.SphereGeometry(p.radius * 1.03, seg, Math.round(seg * 0.7)),
+        cloudMat
+      );
+      mesh.add(clouds);
+      spinners.push({ mesh: clouds, s: p.spin * 1.15 });
+      // 月球（5.1° 轨道倾角，椭圆轨道，潮汐锁定）
+      const moonOrbit = new THREE.Group();
+      moonOrbit.rotation.x = 5.1 * DEG;
+      holder.add(moonOrbit);
+      const moon = new THREE.Mesh(
+        new THREE.SphereGeometry(0.28, Math.round(seg * 0.66), Math.round(seg * 0.5)),
+        (() => {
+          const mReal = realTex('moon');
+          const mBump = realTex('moonBump');
+          const params = { map: mReal || rockyTexture({ base: '#b0aeaa', shades: ['#7d7b77', '#d4d2ce', '#66645f', '#e2e0dc'], craters: 240, seed: 18, size: q.texSize }), roughness: 1 };
+          if (mBump) {
+            params.bumpMap = mBump;
+            params.bumpScale = 0.02;
+          }
+          return new THREE.MeshStandardMaterial(params);
+        })()
+      );
+      moonOrbit.add(moon);
+      tagPickable(moon, { name: '月球 🌙', desc: MOON_DESC, focusRadius: 0.28 });
+      pickables.push(moon);
+      movers.push({ obj: moon, a: 2.4, e: 0.0549, inc: 0, node: 0, varpi: 0.8, n: 3.0, M0: 2.0, tidal: true });
+      moonMesh = moon;
+    }
+
+    if (p.ring) {
+      // 光环底板（远景）。近景时淡出，露出粒子冰砾
+      const inner = p.radius * 1.35;
+      const outer = p.radius * 2.3;
+      const ringGeo = new THREE.RingGeometry(inner, outer, 256, 2);
+      // 重映射 UV：u = 径向位置，使环带贴图由内向外展开
+      const pos = ringGeo.attributes.position;
+      const uv = ringGeo.attributes.uv;
+      const v3 = new THREE.Vector3();
+      for (let i = 0; i < pos.count; i++) {
+        v3.fromBufferAttribute(pos, i);
+        uv.setXY(i, (v3.length() - inner) / (outer - inner), 0.5);
+      }
+      saturnRingMat = new THREE.MeshBasicMaterial({
+        map: saturnRingTexture(5, Math.max(1024, q.texSize)),
+        side: THREE.DoubleSide, transparent: true, depthWrite: false
+      });
+      const ring = new THREE.Mesh(ringGeo, saturnRingMat);
+      ring.rotation.x = -Math.PI / 2;
+      holder.add(ring);
+      saturnHolder = holder;
+
+      // 光环粒子冰砾：径向密度分布 + 卡西尼缝 + 开普勒差速公转
+      const ringGap = [[0.26, 0.3]];
+      const swarm = makeInstancedSwarm({
+        geometry: new THREE.IcosahedronGeometry(1, 0),
+        color: 0xd8ccb2,
+        count: q.ringParticles,
+        brightness: 0.35,
+        sample: () => {
+          let r;
+          do {
+            r = inner + rand() * (outer - inner);
+          } while (ringGap.some(([g0, g1]) => r >= inner + (outer - inner) * g0 && r <= inner + (outer - inner) * g1));
+          return {
+            r, a0: rand() * TAU, w: 1.6 / Math.pow(r, 1.5),
+            y: (rand() - 0.5) * 0.08,
+            s: 0.02 + Math.pow(rand(), 1.6) * 0.045,
+            rx: rand() * TAU, rz: rand() * TAU, wx: (rand() - 0.5) * 1.5, wz: (rand() - 0.5) * 1.5
+          };
+        }
+      });
+      holder.add(swarm.im);
+      swarms.push(swarm);
+    }
+
+    if (p.faintRing) {
+      // 木星尘埃环：暗淡、稀疏、紧贴木星（约 1.40~1.62 R_J，与小行星带严格不相交）
+      const inner = p.radius * 1.4;
+      const outer = p.radius * 1.62;
+      const swarm = makeInstancedSwarm({
+        geometry: new THREE.IcosahedronGeometry(1, 0),
+        color: 0xa88d6a,
+        count: q.jupiterRingParticles,
+        brightness: 0.3,
+        sample: () => {
+          const r = inner + rand() * (outer - inner);
+          return {
+            r, a0: rand() * TAU, w: 1.6 / Math.pow(r, 1.5),
+            y: (rand() - 0.5) * 0.08,
+            s: 0.015 + Math.pow(rand(), 1.8) * 0.03,
+            rx: rand() * TAU, rz: rand() * TAU, wx: (rand() - 0.5) * 1.2, wz: (rand() - 0.5) * 1.2
+          };
+        }
+      });
+      holder.add(swarm.im);
+      swarms.push(swarm);
+    }
+  }
+
+  // ── 小行星带：实例化 3D 陨石（三种形状/色调，差速公转 + 翻滚） ──
+  const rockColors = [0x9a8d7a, 0x7d7268, 0x8f7f6a];
+  const rockGeos = [makeRockGeometry(101), makeRockGeometry(202), makeRockGeometry(303)];
+  const perMesh = Math.ceil(q.beltRocks / rockGeos.length);
+  for (let g = 0; g < rockGeos.length; g++) {
+    const swarm = makeInstancedSwarm({
+      geometry: rockGeos[g],
+      color: rockColors[g],
+      count: perMesh,
+      brightness: 0.22,
+      sample: () => {
+        const r = 25.95 + rand() * 1.15;
+        return {
+          r, a0: rand() * TAU, w: 16 / Math.pow(r, 1.5),
+          y: (rand() - 0.5) * 1.2,
+          s: 0.06 + Math.pow(rand(), 2.4) * 0.22,
+          rx: rand() * TAU, rz: rand() * TAU, wx: (rand() - 0.5) * 2.4, wz: (rand() - 0.5) * 2.4
+        };
+      }
+    });
+    group.add(swarm.im);
+    swarms.push(swarm);
+  }
+
+  // ── 大型岩块（矮行星级别：谷神星/灶神星尺度，细节更高） ──
+  const bigCount = Math.max(6, Math.round(q.beltRocks / 40));
+  const bigSwarm = makeInstancedSwarm({
+    geometry: makeRockGeometry(404, 2),
+    color: 0x8a7f6d,
+    count: bigCount,
+    brightness: 0.2,
+    sample: () => {
+      const r = 26.0 + rand() * 0.95;
+      return {
+        r, a0: rand() * TAU, w: 16 / Math.pow(r, 1.5),
+        y: (rand() - 0.5) * 0.8,
+        s: 0.16 + rand() * 0.09,
+        rx: rand() * TAU, rz: rand() * TAU, wx: (rand() - 0.5) * 1.2, wz: (rand() - 0.5) * 1.2
+      };
+    }
+  });
+  group.add(bigSwarm.im);
+  swarms.push(bigSwarm);
+
+  // ── 远景尘埃（与陨石同一套开普勒轨道参数，同步差速公转） ──
+  const dustCount = q.beltDust;
+  const beltArr = new Float32Array(dustCount * 3);
+  const dustData = [];
+  for (let i = 0; i < dustCount; i++) {
+    const r = 25.95 + rand() * 1.15;
+    const d = { r, a0: rand() * TAU, w: 16 / Math.pow(r, 1.5), y: (rand() - 0.5) * 1.0 };
+    dustData.push(d);
+    beltArr[i * 3] = Math.cos(d.a0) * d.r;
+    beltArr[i * 3 + 1] = d.y;
+    beltArr[i * 3 + 2] = Math.sin(d.a0) * d.r;
+  }
+  const beltGeo = new THREE.BufferGeometry();
+  beltGeo.setAttribute('position', new THREE.BufferAttribute(beltArr, 3));
+  const beltDust = new THREE.Points(beltGeo, new THREE.PointsMaterial({
+    color: 0x8f8478,
+    size: 0.32,
+    map: softDotTexture(), // 圆形软点，避免无贴图时渲染成方块
+    sizeAttenuation: true,
+    transparent: true,
+    opacity: 0.45,
+    depthWrite: false
+  }));
+  group.add(beltDust);
+
+  // 实例矩阵更新用的临时对象
+  const _m4 = new THREE.Matrix4();
+  const _q = new THREE.Quaternion();
+  const _eu = new THREE.Euler();
+  const _pos = new THREE.Vector3();
+  const _scl = new THREE.Vector3();
+  const _wp = new THREE.Vector3();
+
+  return {
+    group,
+    pickables,
+    info: {
+      title: '太阳系 Solar System',
+      desc: '八大行星沿真实轨道根数运行（偏心率/近日点经度/轨道倾角/升交点），轨道面互不共面。小行星带位于火星与木星轨道之间的压缩主带（半径 26~27.1），由翻滚的陨石与岩块构成——火星在远日点也不会触及带内缘；土星环（3.6~6.2）与木星环（1.40~1.62 R_J）都紧贴各自行星，与小行星带严格不相交。'
+    },
+    update(t, simDt, rawDt, camera) {
+      for (const m of dynamics) m.uniforms.uTime.value = t;
+      for (const m of movers) {
+        keplerState(m.a, m.e, m.varpi, m.M0 + m.n * t, m.obj.position, m.inc, m.node);
+        if (m.tidal) m.obj.rotation.y = Math.PI - Math.atan2(m.obj.position.z, m.obj.position.x);
+      }
+      for (const s of spinners) s.mesh.rotation.y = s.s * t;
+
+      // 尘埃点与陨石同一套开普勒差速公转（保证岩石带与点云始终重合为一条带）
+      const dpos = beltGeo.attributes.position.array;
+      for (let i = 0; i < dustData.length; i++) {
+        const d = dustData[i];
+        const a = d.a0 + d.w * t;
+        dpos[i * 3] = Math.cos(a) * d.r;
+        dpos[i * 3 + 1] = d.y;
+        dpos[i * 3 + 2] = Math.sin(a) * d.r;
+      }
+      beltGeo.attributes.position.needsUpdate = true;
+
+      // 陨石与冰砾：开普勒差速公转 + 自身翻滚
+      for (const sw of swarms) {
+        for (const d of sw.data) {
+          const a = d.a0 + d.w * t;
+          _pos.set(Math.cos(a) * d.r, d.y, Math.sin(a) * d.r);
+          _eu.set(d.rx + d.wx * t, a, d.rz + d.wz * t);
+          _q.setFromEuler(_eu);
+          _scl.setScalar(d.s);
+          _m4.compose(_pos, _q, _scl);
+          d.im.setMatrixAt(d.idx, _m4);
+        }
+        sw.im.instanceMatrix.needsUpdate = true;
+      }
+
+      // 靠近土星时淡出光滑环底板，突出粒子冰砾
+      if (saturnRingMat && saturnHolder && camera) {
+        _wp.setFromMatrixPosition(saturnHolder.matrixWorld);
+        const d = camera.position.distanceTo(_wp);
+        saturnRingMat.opacity = THREE.MathUtils.clamp((d - 13) / 20, 0.12, 1);
+      }
+      if (moonMesh) moonMesh.rotation.y = Math.PI - Math.atan2(moonMesh.position.z, moonMesh.position.x);
+    }
+  };
+}
