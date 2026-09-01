@@ -346,7 +346,7 @@ export function createSolarSystem() {
         return {
           r, a0: rand() * TAU, w: 16 / Math.pow(r, 1.5),
           y: (rand() - 0.5) * 1.2,
-          s: 0.06 + Math.pow(rand(), 2.4) * 0.22,
+          s: 0.045 + Math.pow(rand(), 3.2) * 0.115,
           rx: rand() * TAU, rz: rand() * TAU, wx: (rand() - 0.5) * 2.4, wz: (rand() - 0.5) * 2.4
         };
       }
@@ -367,7 +367,7 @@ export function createSolarSystem() {
       return {
         r, a0: rand() * TAU, w: 16 / Math.pow(r, 1.5),
         y: (rand() - 0.5) * 0.8,
-        s: 0.16 + rand() * 0.09,
+        s: 0.13 + rand() * 0.05,
         rx: rand() * TAU, rz: rand() * TAU, wx: (rand() - 0.5) * 1.2, wz: (rand() - 0.5) * 1.2
       };
     }
