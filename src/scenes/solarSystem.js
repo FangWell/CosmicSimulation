@@ -28,12 +28,12 @@ const TAU = Math.PI * 2;
 // tilt=自转轴倾角 spin=自转速度（金星为负=逆行）—— 轨道要素取真实值
 const PLANETS = [
   {
-    key: 'mercury', name: '水星 ☿', radius: 0.392, a: 11.61, e: 0.2056, inc: 7.0, node: 48.3, varpi: 77 * DEG, tilt: 0.03 * DEG, spin: 0.03,
+    key: 'mercury', name: '水星 ☿', radius: 0.00049, a: 11.61, e: 0.2056, inc: 7.0, node: 48.3, varpi: 77 * DEG, tilt: 0.03 * DEG, spin: 0.03,
     tex: () => rockyTexture({ base: '#9c8e7e', shades: ['#6e635a', '#b0a292', '#57504a', '#c2b5a4'], craters: 170, seed: 11, size: getQuality().texSize }),
     desc: '距离太阳最近的行星，轨道偏心率高达 0.206（八大行星中最扁），轨道面还偏离黄道 7°，表面昼夜温差超过 600℃。'
   },
   {
-    key: 'venus', name: '金星 ♀', radius: 0.972, a: 21.69, e: 0.0068, inc: 3.4, node: 76.7, varpi: 131 * DEG, tilt: 2.6 * DEG, spin: -0.015, atmo: [0xffdf9e, 0.9],
+    key: 'venus', name: '金星 ♀', radius: 0.00121, a: 21.69, e: 0.0068, inc: 3.4, node: 76.7, varpi: 131 * DEG, tilt: 2.6 * DEG, spin: -0.015, atmo: [0xffdf9e, 0.9],
     dyn: {
       colA: '#f8ecc8', colB: '#c8a060', colC: '#e8d0a0', colD: '#d8c8a8', rim: '#ffdf9e',
       flow: 0.1, bands: 4,
@@ -43,17 +43,17 @@ const PLANETS = [
     desc: '被浓密的二氧化碳大气与硫酸云层包裹，温室效应使其成为太阳系最热的行星。云顶以远超自转的速度超速流动（动态渲染），云层纹理下隐约可见雷达测绘的地形阴影。'
   },
   {
-    key: 'earth', name: '地球 ♁', radius: 1.022, a: 30, e: 0.0167, inc: 0.0, node: 0.0, varpi: 103 * DEG, tilt: 23.4 * DEG, spin: 0.4, atmo: [0x7fb4ff, 1.3],
+    key: 'earth', name: '地球 ♁', radius: 0.00128, a: 30, e: 0.0167, inc: 0.0, node: 0.0, varpi: 103 * DEG, tilt: 23.4 * DEG, spin: 0.4, atmo: [0x7fb4ff, 1.3],
     tex: () => earthTexture(11, getQuality().texSize),
     desc: '目前已知唯一存在生命的星球，71% 的表面被海洋覆盖。地球轨道面即黄道面（倾角 0°），注意观察大气边缘的瑞利散射蓝辉光。'
   },
   {
-    key: 'mars', name: '火星 ♂', radius: 0.542, a: 45.72, e: 0.0934, inc: 1.85, node: 49.6, varpi: 336 * DEG, tilt: 25.2 * DEG, spin: 0.38, atmo: [0xff9a70, 0.4],
+    key: 'mars', name: '火星 ♂', radius: 0.00068, a: 45.72, e: 0.0934, inc: 1.85, node: 49.6, varpi: 336 * DEG, tilt: 25.2 * DEG, spin: 0.38, atmo: [0xff9a70, 0.4],
     tex: () => rockyTexture({ base: '#c1583a', shades: ['#7a3520', '#a34a2c', '#d97a4e', '#e89a6a'], craters: 90, polar: 0.085, seed: 13, size: getQuality().texSize }),
     desc: '红色的荒漠行星，拥有太阳系最高的火山——奥林帕斯山，两极覆盖着二氧化碳干冰极冠。'
   },
   {
-    key: 'jupiter', name: '木星 ♃', radius: 11.2, a: 156.1, e: 0.0484, inc: 1.3, node: 100.5, varpi: 14 * DEG, tilt: 3.1 * DEG, spin: 0.95, atmo: [0xd8b28a, 0.35], faintRing: true,
+    key: 'jupiter', name: '木星 ♃', radius: 0.014, a: 156.1, e: 0.0484, inc: 1.3, node: 100.5, varpi: 14 * DEG, tilt: 3.1 * DEG, spin: 0.95, atmo: [0xd8b28a, 0.35], faintRing: true,
     dyn: {
       colA: '#f2e8d8', colB: '#96562e', colC: '#c8823e', colD: '#8fa0b5', rim: '#e8cfa8',
       flow: 0.05, bands: 9,
@@ -67,7 +67,7 @@ const PLANETS = [
     desc: '太阳系最大的行星。条带为动态渲染：不同纬度的急流以不同速度流动，大红斑涡旋在缓慢旋转。它还拥有一圈紧贴行星的暗淡尘埃环（约 1.40~1.62 R_J），与小行星带并不相交。'
   },
   {
-    key: 'saturn', name: '土星 ♄', radius: 9.32, a: 286.1, e: 0.0542, inc: 2.49, node: 113.7, varpi: 93 * DEG, tilt: 26.7 * DEG, spin: 0.9, ring: true, atmo: [0xe6d3a8, 0.3],
+    key: 'saturn', name: '土星 ♄', radius: 0.0117, a: 286.1, e: 0.0542, inc: 2.49, node: 113.7, varpi: 93 * DEG, tilt: 26.7 * DEG, spin: 0.9, ring: true, atmo: [0xe6d3a8, 0.3],
     dyn: {
       colA: '#f4e6c2', colB: '#b08a50', colC: '#d8b878', colD: '#a8b0a0', rim: '#e6d3a8',
       flow: 0.035, bands: 8,
@@ -76,7 +76,7 @@ const PLANETS = [
     desc: '以壮观的冰质光环著称，平均密度比水还低。光环由无数冰砾与岩屑构成——放大观察可以看到单独的颗粒，卡西尼缝处几乎没有物质。'
   },
   {
-    key: 'uranus', name: '天王星 ♅', radius: 4.06, a: 575.7, e: 0.0472, inc: 0.77, node: 74.0, varpi: 173 * DEG, tilt: 97.8 * DEG, spin: 0.55, atmo: [0xa8e4ea, 0.5],
+    key: 'uranus', name: '天王星 ♅', radius: 0.0051, a: 575.7, e: 0.0472, inc: 0.77, node: 74.0, varpi: 173 * DEG, tilt: 97.8 * DEG, spin: 0.55, atmo: [0xa8e4ea, 0.5],
     dyn: {
       colA: '#c8ecf0', colB: '#5a9aa8', colC: '#8ec4cc', colD: '#b8d8dc', rim: '#a8e4ea',
       flow: 0.02, bands: 3
@@ -84,7 +84,7 @@ const PLANETS = [
     desc: '一颗"躺着"自转的冰巨星，自转轴倾角约 98°，可能源于远古的巨型撞击。'
   },
   {
-    key: 'neptune', name: '海王星 ♆', radius: 3.94, a: 902.1, e: 0.0086, inc: 1.77, node: 131.8, varpi: 48 * DEG, tilt: 28.3 * DEG, spin: 0.62, atmo: [0x6f9fff, 0.6],
+    key: 'neptune', name: '海王星 ♆', radius: 0.0049, a: 902.1, e: 0.0086, inc: 1.77, node: 131.8, varpi: 48 * DEG, tilt: 28.3 * DEG, spin: 0.62, atmo: [0x6f9fff, 0.6],
     dyn: {
       colA: '#4a7de0', colB: '#16276e', colC: '#2e4ab0', colD: '#7a9ae8', rim: '#6f9fff',
       flow: 0.09, bands: 5,
@@ -176,8 +176,8 @@ export function createSolarSystem() {
   const sunMat = createSunMaterial(realTex('sun') || null);
   dynamics.push(sunMat);
   const sun = new THREE.Mesh(
-    // 太阳夸大率 x30（真实 0.14 单位）：与距离同尺度，保证水星近日点(9.22)不穿入
-    new THREE.SphereGeometry(4.4, q.segSun, Math.round(q.segSun * 0.65)),
+    // 太阳真实半径 0.00465 AU × 30 = 0.14 单位（与距离同尺度，真实比例）
+    new THREE.SphereGeometry(0.14, q.segSun, Math.round(q.segSun * 0.65)),
     sunMat
   );
   tagPickable(sun, { name: '太阳 ☀️', desc: SUN_DESC, focusRadius: 5 });
@@ -187,12 +187,12 @@ export function createSolarSystem() {
   const glow1 = new THREE.Sprite(new THREE.SpriteMaterial({
     map: glowTexture('255,190,90'), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.85
   }));
-  glow1.scale.set(20, 20, 1);
+  glow1.scale.set(1.2, 1.2, 1);
   sun.add(glow1);
   const glow2 = new THREE.Sprite(new THREE.SpriteMaterial({
     map: glowTexture('255,150,60'), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.3
   }));
-  glow2.scale.set(40, 40, 1);
+  glow2.scale.set(2.6, 2.6, 1);
   sun.add(glow2);
 
   // ── 行星 ──
@@ -276,7 +276,7 @@ export function createSolarSystem() {
       moonOrbit.rotation.x = 5.1 * DEG;
       holder.add(moonOrbit);
       const moon = new THREE.Mesh(
-        new THREE.SphereGeometry(0.278, Math.round(seg * 0.66), Math.round(seg * 0.5)),
+        new THREE.SphereGeometry(0.00035, Math.round(seg * 0.66), Math.round(seg * 0.5)),
         (() => {
           const mReal = realTex('moon');
           const mBump = realTex('moonBump');
@@ -291,7 +291,7 @@ export function createSolarSystem() {
       moonOrbit.add(moon);
       tagPickable(moon, { name: '月球 🌙', desc: MOON_DESC, focusRadius: 0.28 });
       pickables.push(moon);
-      movers.push({ obj: moon, a: 2.31, e: 0.0549, inc: 0, node: 0, varpi: 0.8, n: 1.63, M0: 2.0, tidal: true });
+      movers.push({ obj: moon, a: 0.0077, e: 0.0549, inc: 0, node: 0, varpi: 0.8, n: 1.63, M0: 2.0, tidal: true });
       moonMesh = moon;
     }
 
@@ -510,7 +510,7 @@ export function createSolarSystem() {
     dynamics,
     info: {
       title: '太阳系 Solar System',
-      desc: '真实距离比例（1 AU = 30 单位）：行星间距、轨道偏心率/倾角均按真实值。行星尺寸放大 800 倍、太阳 30 倍以便观察（真实比例下均为亚像素点）。小行星带位于真实主带（2.2~3.2 AU），外侧为柯伊伯带（30~50 AU）。'
+      desc: '完全真实比例：1 AU = 30 单位，太阳半径 0.14 单位，行星按真实大小（地球 0.0013 单位）——这就是真实的太阳系：空旷、渺小、孤独。行星在全景下不可见属正常，请用左侧列表或点击信标聚焦观察。'
     },
     update(t, simDt, rawDt, camera) {
       for (const m of dynamics) m.uniforms.uTime.value = t;

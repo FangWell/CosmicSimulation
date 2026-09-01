@@ -13,7 +13,7 @@ import { disposeObject, easeInOutCubic } from './util.js';
 import { getQuality, getQualityKey, setQualityKey, getTurbulence, setTurbulence as setTurbGlobal } from './quality.js';
 
 const SCENES = {
-  solar: { create: createSolarSystem, overview: { pos: [0, 620, 1350], target: [0, 0, 0] } },
+  solar: { create: createSolarSystem, overview: { pos: [0, 420, 980], target: [0, 0, 0] } },
   binary: { create: createBinaryStars, overview: { pos: [0, 24, 50], target: [0, 0, 0] } },
   nebula: { create: createNebula, overview: { pos: [12, 12, 66], target: [0, 0, 0] } },
   blackhole: { create: createBlackHole, overview: { pos: [9, 6, 22], target: [0, 0, 0] } }
@@ -31,15 +31,16 @@ export function createApp(container) {
   // ── 场景 / 相机 ──
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x02020a);
-  const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.05, 20000);
-  camera.position.set(0, 620, 1350);
+  const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.0001, 20000);
+  camera.position.set(0, 420, 980);
 
   // ── 轨道控制器 ──
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
   controls.dampingFactor = 0.08;
-  controls.minDistance = 0.3;
+  controls.minDistance = 0.0005;
   controls.maxDistance = 3000;
+  controls.zoomSpeed = 1.4; // 真实尺度下跨度大，加快缩放
 
   // ── 星空背景（常驻）与后期特效 ──
   const starfield = createStarfield();
@@ -104,7 +105,7 @@ export function createApp(container) {
 
   function overview() {
     tracked = null; // 取消跟踪，回到全景
-    controls.minDistance = 0.3;
+    controls.minDistance = 0.0005;
     if (!current) return;
     const ov = SCENES[currentKey].overview;
     flyTo(ov.pos, ov.target, 1.2);

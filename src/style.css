@@ -130,11 +130,17 @@ canvas {
 }
 
 #topbar {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  left: auto;
   display: flex;
   align-items: center;
-  gap: 16px;
-  padding: 14px 18px;
+  gap: 14px;
+  padding: 10px 14px;
   flex-wrap: wrap;
+  justify-content: flex-end;
+  max-width: calc(100vw - 260px); /* 不与左侧天体栏重叠 */
 }
 
 #title {
@@ -246,10 +252,11 @@ canvas {
 
 #infoPanel {
   position: absolute;
-  left: 18px;
-  bottom: 18px;
-  width: 390px;
-  max-width: calc(100vw - 36px);
+  right: 14px;
+  bottom: 14px;
+  left: auto;
+  width: 380px;
+  max-width: calc(100vw - 260px);
   padding: 14px 16px;
   pointer-events: auto;
 }
@@ -302,9 +309,15 @@ canvas {
     padding: 6px 10px;
     font-size: 12px;
   }
+  #topbar {
+    max-width: calc(100vw - 28px);
+  }
   #infoPanel {
-    width: calc(100vw - 24px);
-    left: 12px;
-    bottom: 12px;
+    width: calc(100vw - 28px);
+    right: 14px;
+    bottom: 14px;
+  }
+  #bodyPanel {
+    display: none; /* 小屏隐藏侧栏避免遮挡 */
   }
 }
