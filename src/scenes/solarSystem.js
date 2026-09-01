@@ -474,8 +474,8 @@ export function createSolarSystem() {
     }));
     coma.scale.set(cd.size * 7, cd.size * 7, 1);
     holder.add(coma);
-    // 彗尾：粒子束（朝背阳方向，越远越散）
-    const tailN = 130;
+    // 彗尾：双尾粒子束（离子尾笔直背阳 + 尘埃尾沿轨道弯曲）
+    const tailN = 260;
     const tailGeo = new THREE.BufferGeometry();
     const tailPos = new Float32Array(tailN * 3);
     const tailCol = new Float32Array(tailN * 3);
@@ -496,7 +496,7 @@ export function createSolarSystem() {
     // 彗尾粒子种子
     const tailSeeds = [];
     for (let i = 0; i < tailN; i++) tailSeeds.push({ o: rand(), s: 0.5 + rand(), ph: rand() * TAU });
-    comets.push({ holder, tail, tailPos, tailCol, tailSeeds, tailN, ...cd, M0: rand() * TAU });
+    comets.push({ holder, tail, tailPos, tailCol, tailSeeds, tailN, coma, ...cd, M0: rand() * TAU });
   }
 
   // LOD 状态：按相机距离分层更新实例（近全量/中半量/远 1/4 且隔帧）
@@ -569,39 +569,64 @@ export function createSolarSystem() {
       }
       if (moonMesh) moonMesh.rotation.y = Math.PI - Math.atan2(moonMesh.position.z, moonMesh.position.x);
 
-      // 彗星：开普勒轨道 + 彗尾指向背阳方向（近日点时彗尾最长最亮）
+      // 彗星：开普勒轨道 + 双彗尾（离子尾笔直背阳 + 尘埃尾沿轨道弯曲）
+      // 方向全部在世界系计算，再经 holder.matrixWorld 逆变换转局部（holder 有平移/旋转）
       for (const cm of comets) {
         keplerState(cm.a, cm.e, cm.varpi, cm.M0 + cm.n * t, cm.holder.position, cm.inc * DEG, cm.node * DEG);
         cm.holder.rotation.y = t * 0.5;
+        cm.holder.updateMatrixWorld();
         const rSun = cm.holder.position.length();
         // 活跃度：近日点强、远日点弱（冰升华率）
         const activity = THREE.MathUtils.clamp(1.6 - rSun / cm.a, 0.15, 1.0);
-        // 彗尾方向 = 背阳方向（位置向量归一化的反向）
+        // 背阳方向（世界系）：位置向量归一化
         const away = _pos.copy(cm.holder.position).normalize();
+        // 轨道运动方向（世界系）：位置叉乘轨道角动量轴（近似 y 轴）
+        const velDir = _scl.set(-away.z, 0, away.x).normalize();
+        // 世界方向 → 局部方向（holder.matrixWorld 逆的旋转部分）
+        const invRot = _m4.copy(cm.holder.matrixWorld).invert();
+        const awayL = away.clone().transformDirection(invRot);
+        const velL = velDir.clone().transformDirection(invRot);
         // 尾长随活跃度
-        const tailLen = 2.2 * activity * cm.size * 10;
+        const ionLen = 2.6 * activity * cm.size * 10;
+        const dustLen = 1.7 * activity * cm.size * 10;
+        const half = cm.tailN / 2;
         for (let i = 0; i < cm.tailN; i++) {
-          const sd = cm.tailSeeds[i];
-          // 沿尾轴的距离 + 横向扩散
-          const d = sd.o * tailLen;
-          const spread = 0.06 + (sd.o * tailLen) * 0.16;
-          // 尘埃尾向后弯曲（轨道运动滞后），离子尾笔直
-          const curve = sd.s * 0.35 * d;
-          const px = away.x * d + Math.cos(sd.ph) * spread + away.z * curve * 0.3;
-          const py = away.y * d + Math.sin(sd.ph) * spread * 0.6;
-          const pz = away.z * d - Math.cos(sd.ph) * spread - away.x * curve * 0.3;
+          let px, py, pz, fade;
+          if (i < half) {
+            // ── 离子尾：笔直背阳，窄而直（淡蓝） ──
+            const sd = cm.tailSeeds[i];
+            const d = sd.o * ionLen;
+            const spread = 0.02 + d * 0.06;
+            px = awayL.x * d + (rand() - 0.5) * spread;
+            py = awayL.y * d + (rand() - 0.5) * spread;
+            pz = awayL.z * d + (rand() - 0.5) * spread;
+            fade = (1 - sd.o * 0.9) * activity;
+            cm.tailCol[i * 3] = 0.55 * fade;
+            cm.tailCol[i * 3 + 1] = 0.75 * fade;
+            cm.tailCol[i * 3 + 2] = 1.0 * fade;
+          } else {
+            // ── 尘埃尾：沿轨道反方向弯曲的弧形（暖白） ──
+            const sd = cm.tailSeeds[i];
+            const d = sd.o * dustLen;
+            const spread = 0.03 + d * 0.14;
+            // 位置 = 背阳分量 + 轨道反向分量（弯曲）
+            const back = -d * 0.45; // 沿轨道运动反方向
+            px = awayL.x * d + velL.x * back + (rand() - 0.5) * spread;
+            py = awayL.y * d + velL.y * back + (rand() - 0.5) * spread * 0.7;
+            pz = awayL.z * d + velL.z * back + (rand() - 0.5) * spread;
+            fade = (1 - sd.o * 0.85) * activity;
+            cm.tailCol[i * 3] = 1.0 * fade;
+            cm.tailCol[i * 3 + 1] = 0.92 * fade;
+            cm.tailCol[i * 3 + 2] = 0.78 * fade;
+          }
           cm.tailPos[i * 3] = px;
           cm.tailPos[i * 3 + 1] = py;
           cm.tailPos[i * 3 + 2] = pz;
-          // 颜色：根部白蓝（离子）→ 尾部淡蓝（尘埃），随活跃度
-          const fade = (1 - sd.o) * activity;
-          cm.tailCol[i * 3] = 0.75 * fade;
-          cm.tailCol[i * 3 + 1] = 0.85 * fade;
-          cm.tailCol[i * 3 + 2] = 1.0 * fade;
         }
         cm.tail.geometry.attributes.position.needsUpdate = true;
         cm.tail.geometry.attributes.color.needsUpdate = true;
         cm.tail.material.opacity = 0.35 + 0.5 * activity;
+        cm.coma.material.opacity = 0.3 + 0.55 * activity;
       }
     }
   };
