@@ -133,6 +133,29 @@ function makeInstancedSwarm({ geometry, color, count, sample, brightness = 0.15 
   return { im, data };
 }
 
+/**
+ * LOD 更新：只刷新 fraction 比例的实例（按 idx % n == phase 过滤），
+ * 未刷新的实例保持上一帧矩阵——远处运动在屏上位移极小，视觉无差异
+ */
+const _m4 = new THREE.Matrix4();
+const _q = new THREE.Quaternion();
+const _eu = new THREE.Euler();
+const _pos = new THREE.Vector3();
+const _scl = new THREE.Vector3();
+function updateSwarm(sw, t, fraction, phase) {
+  const n = Math.max(1, Math.round(1 / fraction));
+  for (const d of sw.data) {
+    if (d.idx % n !== phase % n) continue;
+    const a = d.a0 + d.w * t;
+    _pos.set(Math.cos(a) * d.r, d.y, Math.sin(a) * d.r);
+    _eu.set(d.rx + d.wx * t, a, d.rz + d.wz * t);
+    _q.setFromEuler(_eu);
+    _scl.setScalar(d.s);
+    _m4.compose(_pos, _q, _scl);
+    d.im.setMatrixAt(d.idx, _m4);
+  }
+}
+
 export function createSolarSystem() {
   const q = getQuality();
   const group = new THREE.Group();
@@ -298,7 +321,7 @@ export function createSolarSystem() {
           return {
             r, a0: rand() * TAU, w: 1.6 / Math.pow(r, 1.5),
             y: (rand() - 0.5) * 0.08,
-            s: 0.02 + Math.pow(rand(), 1.6) * 0.045,
+            s: 0.03 + Math.pow(rand(), 1.4) * 0.06,
             rx: rand() * TAU, rz: rand() * TAU, wx: (rand() - 0.5) * 1.5, wz: (rand() - 0.5) * 1.5
           };
         }
@@ -394,12 +417,9 @@ export function createSolarSystem() {
   group.add(pebbleSwarm.im);
   swarms.push(pebbleSwarm);
 
-  // 实例矩阵更新用的临时对象
-  const _m4 = new THREE.Matrix4();
-  const _q = new THREE.Quaternion();
-  const _eu = new THREE.Euler();
-  const _pos = new THREE.Vector3();
-  const _scl = new THREE.Vector3();
+  // LOD 状态：按相机距离分层更新实例（近全量/中半量/远 1/4 且隔帧）
+  let lodLevel = -1;
+  let frameCount = 0;
   const _wp = new THREE.Vector3();
 
   return {
@@ -417,25 +437,44 @@ export function createSolarSystem() {
       }
       for (const s of spinners) s.mesh.rotation.y = s.s * t;
 
-      // 陨石与冰砾：开普勒差速公转 + 自身翻滚
-      for (const sw of swarms) {
-        for (const d of sw.data) {
-          const a = d.a0 + d.w * t;
-          _pos.set(Math.cos(a) * d.r, d.y, Math.sin(a) * d.r);
-          _eu.set(d.rx + d.wx * t, a, d.rz + d.wz * t);
-          _q.setFromEuler(_eu);
-          _scl.setScalar(d.s);
-          _m4.compose(_pos, _q, _scl);
-          d.im.setMatrixAt(d.idx, _m4);
+      // 陨石与冰砾：开普勒差速公转 + 自身翻滚（带距离 LOD）
+      frameCount++;
+      // 带中心距相机（小行星带在原点附近，半径 26）
+      const camDist = camera ? camera.position.length() : 0;
+      const newLod = camDist < 45 ? 0 : camDist < 90 ? 1 : 2;
+      if (newLod !== lodLevel) {
+        lodLevel = newLod;
+        // 切档时全量刷新一次，避免跳变
+        for (const sw of swarms) {
+          updateSwarm(sw, t, 1, 1);
+          sw.im.instanceMatrix.needsUpdate = true;
         }
-        sw.im.instanceMatrix.needsUpdate = true;
+      } else if (lodLevel === 0) {
+        for (const sw of swarms) {
+          updateSwarm(sw, t, 1, 1);
+          sw.im.instanceMatrix.needsUpdate = true;
+        }
+      } else if (lodLevel === 1) {
+        // 中距：一半实例每帧更新，两帧轮换
+        const half = frameCount % 2 === 0 ? 0 : 1;
+        for (const sw of swarms) {
+          updateSwarm(sw, t, 0.5, half);
+          sw.im.instanceMatrix.needsUpdate = true;
+        }
+      } else {
+        // 远距：1/4 实例每帧更新，四帧轮换
+        const quarter = frameCount % 4;
+        for (const sw of swarms) {
+          updateSwarm(sw, t, 0.25, quarter);
+          sw.im.instanceMatrix.needsUpdate = true;
+        }
       }
 
-      // 靠近土星时淡出光滑环底板，突出粒子冰砾
+      // 靠近土星时淡出光滑环底板，突出粒子冰砾（更早淡出，中景即见颗粒）
       if (saturnRingMat && saturnHolder && camera) {
         _wp.setFromMatrixPosition(saturnHolder.matrixWorld);
         const d = camera.position.distanceTo(_wp);
-        saturnRingMat.opacity = THREE.MathUtils.clamp((d - 13) / 20, 0.12, 1);
+        saturnRingMat.opacity = THREE.MathUtils.clamp((d - 9) / 12, 0.0, 1);
       }
       if (moonMesh) moonMesh.rotation.y = Math.PI - Math.atan2(moonMesh.position.z, moonMesh.position.x);
     }

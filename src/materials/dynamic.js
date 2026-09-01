@@ -253,9 +253,9 @@ export function createGasGiantMaterial(opts) {
         float blueM = smoothstep(0.62, 0.9, fil2) * zoneMask;
         col = mix(col, uColD, blueM * 0.4);
 
-        // 真实贴图混合：细节来自 NASA，动态来自着色器
+        // 真实贴图混合：细节来自 NASA，动态来自着色器（高权重保持真实感）
         if (uHasMap > 0.5) {
-          col = mix(col, texCol * (0.9 + fil * 0.2), 0.82);
+          col = mix(col, texCol * (0.94 + fil * 0.12), 0.94);
         }
         // 地形阴影调制（金星云层下的地形纹理）
         col *= bumpShade;
