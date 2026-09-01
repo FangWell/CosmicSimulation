@@ -10,6 +10,7 @@ import {
   rockyTexture,
   earthTexture,
   saturnRingTexture,
+  softDotTexture,
   glowTexture,
   mulberry32,
   createNoise
@@ -306,13 +307,14 @@ export function createSolarSystem() {
       holder.add(ring);
       saturnHolder = holder;
 
-      // 光环粒子冰砾：径向密度分布 + 卡西尼缝 + 开普勒差速公转
+      // 光环粒子冰砾：扁平冰晶（真实环粒为厘米~米级冰晶，相对行星极小）+ 冰蓝色调
       const ringGap = [[0.26, 0.3]];
+      const iceGeo = new THREE.CylinderGeometry(1, 1, 0.18, 6); // 扁平六角冰晶
       const swarm = makeInstancedSwarm({
-        geometry: new THREE.IcosahedronGeometry(1, 0),
-        color: 0xd8ccb2,
+        geometry: iceGeo,
+        color: 0xcfe0ee,
         count: q.ringParticles,
-        brightness: 0.35,
+        brightness: 0.3,
         sample: () => {
           let r;
           do {
@@ -320,9 +322,9 @@ export function createSolarSystem() {
           } while (ringGap.some(([g0, g1]) => r >= inner + (outer - inner) * g0 && r <= inner + (outer - inner) * g1));
           return {
             r, a0: rand() * TAU, w: 1.6 / Math.pow(r, 1.5),
-            y: (rand() - 0.5) * 0.08,
-            s: 0.03 + Math.pow(rand(), 1.4) * 0.06,
-            rx: rand() * TAU, rz: rand() * TAU, wx: (rand() - 0.5) * 1.5, wz: (rand() - 0.5) * 1.5
+            y: (rand() - 0.5) * 0.05,
+            s: 0.012 + Math.pow(rand(), 1.5) * 0.028,
+            rx: rand() * TAU, rz: rand() * TAU, wx: (rand() - 0.5) * 0.8, wz: (rand() - 0.5) * 0.8
           };
         }
       });
@@ -335,17 +337,17 @@ export function createSolarSystem() {
       const inner = p.radius * 1.4;
       const outer = p.radius * 1.62;
       const swarm = makeInstancedSwarm({
-        geometry: new THREE.IcosahedronGeometry(1, 0),
-        color: 0xa88d6a,
+        geometry: new THREE.CylinderGeometry(1, 1, 0.15, 6),
+        color: 0xb8a88c,
         count: q.jupiterRingParticles,
         brightness: 0.3,
         sample: () => {
           const r = inner + rand() * (outer - inner);
           return {
             r, a0: rand() * TAU, w: 1.6 / Math.pow(r, 1.5),
-            y: (rand() - 0.5) * 0.08,
-            s: 0.015 + Math.pow(rand(), 1.8) * 0.03,
-            rx: rand() * TAU, rz: rand() * TAU, wx: (rand() - 0.5) * 1.2, wz: (rand() - 0.5) * 1.2
+            y: (rand() - 0.5) * 0.06,
+            s: 0.01 + Math.pow(rand(), 1.6) * 0.02,
+            rx: rand() * TAU, rz: rand() * TAU, wx: (rand() - 0.5) * 1.0, wz: (rand() - 0.5) * 1.0
           };
         }
       });
@@ -417,6 +419,54 @@ export function createSolarSystem() {
   group.add(pebbleSwarm.im);
   swarms.push(pebbleSwarm);
 
+  // ── 彗星：高偏心椭圆轨道 + 朝背阳方向的动态彗尾（尘埃尾 + 离子尾） ──
+  const comets = [];
+  const cometDefs = [
+    { a: 30, e: 0.82, inc: 12, node: 40, varpi: 200 * DEG, n: K / Math.pow(30, 1.5) * 1.4, size: 0.22 },
+    { a: 42, e: 0.9, inc: 28, node: 130, varpi: 320 * DEG, n: K / Math.pow(42, 1.5) * 1.2, size: 0.17 },
+    { a: 24, e: 0.7, inc: 5, node: 300, varpi: 80 * DEG, n: K / Math.pow(24, 1.5) * 1.6, size: 0.15 }
+  ];
+  for (let ci = 0; ci < cometDefs.length; ci++) {
+    const cd = cometDefs[ci];
+    const holder = new THREE.Group();
+    // 冰核（小而亮）
+    const nucleus = new THREE.Mesh(
+      makeRockGeometry(700 + ci, 1),
+      new THREE.MeshStandardMaterial({ color: 0xcfd8e4, roughness: 0.7, emissive: 0x223344, emissiveIntensity: 0.4 })
+    );
+    nucleus.scale.setScalar(cd.size);
+    holder.add(nucleus);
+    // 彗发（发光晕）
+    const coma = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: glowTexture('190,220,255'), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.75
+    }));
+    coma.scale.set(cd.size * 7, cd.size * 7, 1);
+    holder.add(coma);
+    // 彗尾：粒子束（朝背阳方向，越远越散）
+    const tailN = 130;
+    const tailGeo = new THREE.BufferGeometry();
+    const tailPos = new Float32Array(tailN * 3);
+    const tailCol = new Float32Array(tailN * 3);
+    tailGeo.setAttribute('position', new THREE.BufferAttribute(tailPos, 3));
+    tailGeo.setAttribute('color', new THREE.BufferAttribute(tailCol, 3));
+    const tail = new THREE.Points(tailGeo, new THREE.PointsMaterial({
+      size: 0.16, map: softDotTexture(), vertexColors: true, transparent: true,
+      opacity: 0.75, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true
+    }));
+    holder.add(tail);
+    tagPickable(nucleus, {
+      name: `彗星 ${['C/2024 S1', 'C/2025 K2', 'P/2023 L3'][ci]}`,
+      desc: '冰与尘埃组成的“脏雪球”，高偏心椭圆轨道。接近太阳时冰升华形成彗发与彗尾——尘埃尾呈弧形，离子尾始终指向背离太阳的方向（太阳风推斥）。',
+      focusRadius: cd.size
+    });
+    pickables.push(nucleus);
+    group.add(holder);
+    // 彗尾粒子种子
+    const tailSeeds = [];
+    for (let i = 0; i < tailN; i++) tailSeeds.push({ o: rand(), s: 0.5 + rand(), ph: rand() * TAU });
+    comets.push({ holder, tail, tailPos, tailCol, tailSeeds, tailN, ...cd, M0: rand() * TAU });
+  }
+
   // LOD 状态：按相机距离分层更新实例（近全量/中半量/远 1/4 且隔帧）
   let lodLevel = -1;
   let frameCount = 0;
@@ -477,6 +527,41 @@ export function createSolarSystem() {
         saturnRingMat.opacity = THREE.MathUtils.clamp((d - 9) / 12, 0.0, 1);
       }
       if (moonMesh) moonMesh.rotation.y = Math.PI - Math.atan2(moonMesh.position.z, moonMesh.position.x);
+
+      // 彗星：开普勒轨道 + 彗尾指向背阳方向（近日点时彗尾最长最亮）
+      for (const cm of comets) {
+        keplerState(cm.a, cm.e, cm.varpi, cm.M0 + cm.n * t, cm.holder.position, cm.inc * DEG, cm.node * DEG);
+        cm.holder.rotation.y = t * 0.5;
+        const rSun = cm.holder.position.length();
+        // 活跃度：近日点强、远日点弱（冰升华率）
+        const activity = THREE.MathUtils.clamp(1.6 - rSun / cm.a, 0.15, 1.0);
+        // 彗尾方向 = 背阳方向（位置向量归一化的反向）
+        const away = _pos.copy(cm.holder.position).normalize();
+        // 尾长随活跃度
+        const tailLen = 2.2 * activity * cm.size * 10;
+        for (let i = 0; i < cm.tailN; i++) {
+          const sd = cm.tailSeeds[i];
+          // 沿尾轴的距离 + 横向扩散
+          const d = sd.o * tailLen;
+          const spread = 0.06 + (sd.o * tailLen) * 0.16;
+          // 尘埃尾向后弯曲（轨道运动滞后），离子尾笔直
+          const curve = sd.s * 0.35 * d;
+          const px = away.x * d + Math.cos(sd.ph) * spread + away.z * curve * 0.3;
+          const py = away.y * d + Math.sin(sd.ph) * spread * 0.6;
+          const pz = away.z * d - Math.cos(sd.ph) * spread - away.x * curve * 0.3;
+          cm.tailPos[i * 3] = px;
+          cm.tailPos[i * 3 + 1] = py;
+          cm.tailPos[i * 3 + 2] = pz;
+          // 颜色：根部白蓝（离子）→ 尾部淡蓝（尘埃），随活跃度
+          const fade = (1 - sd.o) * activity;
+          cm.tailCol[i * 3] = 0.75 * fade;
+          cm.tailCol[i * 3 + 1] = 0.85 * fade;
+          cm.tailCol[i * 3 + 2] = 1.0 * fade;
+        }
+        cm.tail.geometry.attributes.position.needsUpdate = true;
+        cm.tail.geometry.attributes.color.needsUpdate = true;
+        cm.tail.material.opacity = 0.35 + 0.5 * activity;
+      }
     }
   };
 }
