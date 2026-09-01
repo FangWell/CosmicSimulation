@@ -175,7 +175,8 @@ export function createSolarSystem() {
   const sunMat = createSunMaterial(realTex('sun') || null);
   dynamics.push(sunMat);
   const sun = new THREE.Mesh(
-    new THREE.SphereGeometry(10, q.segSun, Math.round(q.segSun * 0.65)),
+    // 太阳夸大率 x30（真实 0.14 单位）：与距离同尺度，保证水星近日点(9.22)不穿入
+    new THREE.SphereGeometry(4.4, q.segSun, Math.round(q.segSun * 0.65)),
     sunMat
   );
   tagPickable(sun, { name: '太阳 ☀️', desc: SUN_DESC, focusRadius: 5 });
@@ -185,12 +186,12 @@ export function createSolarSystem() {
   const glow1 = new THREE.Sprite(new THREE.SpriteMaterial({
     map: glowTexture('255,190,90'), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.85
   }));
-  glow1.scale.set(45, 45, 1);
+  glow1.scale.set(20, 20, 1);
   sun.add(glow1);
   const glow2 = new THREE.Sprite(new THREE.SpriteMaterial({
     map: glowTexture('255,150,60'), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.3
   }));
-  glow2.scale.set(90, 90, 1);
+  glow2.scale.set(40, 40, 1);
   sun.add(glow2);
 
   // ── 行星 ──
@@ -480,7 +481,7 @@ export function createSolarSystem() {
     dynamics,
     info: {
       title: '太阳系 Solar System',
-      desc: '真实距离比例（1 AU = 30 单位）：行星间距、轨道偏心率/倾角均按真实值，行星尺寸放大 400 倍以便观察（真实比例下仅为亚像素点）。小行星带位于真实主带位置（2.2~3.2 AU），由翻滚的岩屑构成；土星环按真实范围（1.24~2.27 R_S）与卡西尼缝位置渲染。'
+      desc: '真实距离比例（1 AU = 30 单位）：行星间距、轨道偏心率/倾角均按真实值，行星尺寸放大 400 倍、太阳放大 30 倍以便观察（真实比例下均为亚像素点）。小行星带位于真实主带位置（2.2~3.2 AU），由翻滚的岩屑构成；土星环按真实范围（1.24~2.27 R_S）与卡西尼缝位置渲染。'
     },
     update(t, simDt, rawDt, camera) {
       for (const m of dynamics) m.uniforms.uTime.value = t;
