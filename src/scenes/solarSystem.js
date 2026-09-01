@@ -3,14 +3,13 @@
  * - 完整三维轨道根数：偏心率 e、近日点经度 ϖ、轨道倾角 i、升交点经度 Ω（非共面真实轨道）
  * - 开普勒方程牛顿迭代，公转周期遵循第三定律 n ∝ a^(-3/2)
  * - 画质预设驱动：纹理尺寸 / 网格精度 / 陨石与环粒子数量
- * - 小行星带 = 实例化 3D 陨石（差速公转+翻滚）+ 远景尘埃；行星环 = 粒子冰砾（含卡西尼缝）
+ * - 小行星带 = 实例化 3D 陨石 + 微型砾石层（差速公转+翻滚）；行星环 = 粒子冰砾（含卡西尼缝）
  */
 import * as THREE from 'three';
 import {
   rockyTexture,
   earthTexture,
   saturnRingTexture,
-  softDotTexture,
   glowTexture,
   mulberry32,
   createNoise
@@ -376,30 +375,24 @@ export function createSolarSystem() {
   group.add(bigSwarm.im);
   swarms.push(bigSwarm);
 
-  // ── 远景尘埃（与陨石同一套开普勒轨道参数，同步差速公转） ──
-  const dustCount = q.beltDust;
-  const beltArr = new Float32Array(dustCount * 3);
-  const dustData = [];
-  for (let i = 0; i < dustCount; i++) {
-    const r = 25.95 + rand() * 1.15;
-    const d = { r, a0: rand() * TAU, w: 16 / Math.pow(r, 1.5), y: (rand() - 0.5) * 1.0 };
-    dustData.push(d);
-    beltArr[i * 3] = Math.cos(d.a0) * d.r;
-    beltArr[i * 3 + 1] = d.y;
-    beltArr[i * 3 + 2] = Math.sin(d.a0) * d.r;
-  }
-  const beltGeo = new THREE.BufferGeometry();
-  beltGeo.setAttribute('position', new THREE.BufferAttribute(beltArr, 3));
-  const beltDust = new THREE.Points(beltGeo, new THREE.PointsMaterial({
-    color: 0x8f8478,
-    size: 0.32,
-    map: softDotTexture(), // 圆形软点，避免无贴图时渲染成方块
-    sizeAttenuation: true,
-    transparent: true,
-    opacity: 0.45,
-    depthWrite: false
-  }));
-  group.add(beltDust);
+  // ── 微型砾石层（替代旧点云尘埃：真正的 3D 小石头，消除气团感） ──
+  const pebbleSwarm = makeInstancedSwarm({
+    geometry: makeRockGeometry(505, 0),
+    color: 0x93887a,
+    count: q.beltDust,
+    brightness: 0.25,
+    sample: () => {
+      const r = 25.95 + rand() * 1.15;
+      return {
+        r, a0: rand() * TAU, w: 16 / Math.pow(r, 1.5),
+        y: (rand() - 0.5) * 1.0,
+        s: 0.018 + Math.pow(rand(), 1.7) * 0.038,
+        rx: rand() * TAU, rz: rand() * TAU, wx: (rand() - 0.5) * 3.0, wz: (rand() - 0.5) * 3.0
+      };
+    }
+  });
+  group.add(pebbleSwarm.im);
+  swarms.push(pebbleSwarm);
 
   // 实例矩阵更新用的临时对象
   const _m4 = new THREE.Matrix4();
@@ -423,17 +416,6 @@ export function createSolarSystem() {
         if (m.tidal) m.obj.rotation.y = Math.PI - Math.atan2(m.obj.position.z, m.obj.position.x);
       }
       for (const s of spinners) s.mesh.rotation.y = s.s * t;
-
-      // 尘埃点与陨石同一套开普勒差速公转（保证岩石带与点云始终重合为一条带）
-      const dpos = beltGeo.attributes.position.array;
-      for (let i = 0; i < dustData.length; i++) {
-        const d = dustData[i];
-        const a = d.a0 + d.w * t;
-        dpos[i * 3] = Math.cos(a) * d.r;
-        dpos[i * 3 + 1] = d.y;
-        dpos[i * 3 + 2] = Math.sin(a) * d.r;
-      }
-      beltGeo.attributes.position.needsUpdate = true;
 
       // 陨石与冰砾：开普勒差速公转 + 自身翻滚
       for (const sw of swarms) {
