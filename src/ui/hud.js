@@ -51,6 +51,12 @@ export function createHUD(app) {
     });
   }
 
+  const turbToggle = $('turbToggle');
+  if (turbToggle) {
+    turbToggle.checked = app.turbulence;
+    turbToggle.addEventListener('change', () => app.setTurbulence(turbToggle.checked));
+  }
+
   // 默认进入太阳系
   app.switchScene('solar');
 }

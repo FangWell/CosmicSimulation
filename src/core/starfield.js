@@ -69,16 +69,16 @@ export function createStarfield() {
   }
 
   function bandPos() {
-    const r = 1100 + rand() * 500;
+    const r = 5500 + rand() * 2500;
     const a = rand() * Math.PI * 2;
     const lat = gauss() * 0.1;
     return [Math.cos(a) * Math.cos(lat) * r, Math.sin(lat) * r, Math.sin(a) * Math.cos(lat) * r];
   }
 
-  const uniform = makeCloud(3200, () => spherePos(900, 1500), 1.5, 0.9);
+  const uniform = makeCloud(3200, () => spherePos(4500, 7500), 1.5, 0.9);
   const band = makeCloud(2600, bandPos, 1.8, 0.75);
   band.rotation.set(0.45, 0, 0.3);
-  makeCloud(160, () => spherePos(800, 1400), 2.4, 0.85);
+  makeCloud(160, () => spherePos(4000, 7000), 2.4, 0.85);
 
   return {
     group,

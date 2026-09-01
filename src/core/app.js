@@ -10,10 +10,10 @@ import { createBinaryStars } from '../scenes/binaryStars.js';
 import { createNebula } from '../scenes/nebula.js';
 import { createBlackHole } from '../scenes/blackHole.js';
 import { disposeObject, easeInOutCubic } from './util.js';
-import { getQuality, getQualityKey, setQualityKey } from './quality.js';
+import { getQuality, getQualityKey, setQualityKey, getTurbulence, setTurbulence as setTurbGlobal } from './quality.js';
 
 const SCENES = {
-  solar: { create: createSolarSystem, overview: { pos: [0, 52, 74], target: [0, 0, 0] } },
+  solar: { create: createSolarSystem, overview: { pos: [0, 620, 1350], target: [0, 0, 0] } },
   binary: { create: createBinaryStars, overview: { pos: [0, 24, 50], target: [0, 0, 0] } },
   nebula: { create: createNebula, overview: { pos: [12, 12, 66], target: [0, 0, 0] } },
   blackhole: { create: createBlackHole, overview: { pos: [9, 6, 22], target: [0, 0, 0] } }
@@ -31,15 +31,15 @@ export function createApp(container) {
   // ── 场景 / 相机 ──
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x02020a);
-  const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 6000);
-  camera.position.set(0, 40, 82);
+  const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.05, 20000);
+  camera.position.set(0, 620, 1350);
 
   // ── 轨道控制器 ──
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
   controls.dampingFactor = 0.08;
-  controls.minDistance = 3;
-  controls.maxDistance = 600;
+  controls.minDistance = 0.3;
+  controls.maxDistance = 3000;
 
   // ── 星空背景（常驻）与后期特效 ──
   const starfield = createStarfield();
@@ -104,7 +104,7 @@ export function createApp(container) {
 
   function overview() {
     tracked = null; // 取消跟踪，回到全景
-    controls.minDistance = 3;
+    controls.minDistance = 0.3;
     if (!current) return;
     const ov = SCENES[currentKey].overview;
     flyTo(ov.pos, ov.target, 1.2);
@@ -216,6 +216,16 @@ export function createApp(container) {
     setQuality: applyQuality,
     get qualityKey() {
       return getQualityKey();
+    },
+    // 行星湍流开关（关闭后气态行星为静态真实贴图）
+    setTurbulence(v) {
+      setTurbGlobal(v);
+      for (const m of current?.dynamics || []) {
+        if (m.uniforms && m.uniforms.uTurb) m.uniforms.uTurb.value = v ? 1 : 0;
+      }
+    },
+    get turbulence() {
+      return getTurbulence();
     },
     // 按天体名称聚焦（调试/自动化测试用）
     focusByName(name) {

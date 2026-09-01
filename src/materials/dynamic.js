@@ -6,6 +6,7 @@
  * 噪声直接在球面方向向量上采样（3D），天然无接缝
  */
 import * as THREE from 'three';
+import { getTurbulence } from '../core/quality.js';
 
 /** 共享 GLSL：3D 值噪声 / fBm / 旋转工具 */
 const NOISE_GLSL = /* glsl */ `
@@ -167,6 +168,7 @@ export function createGasGiantMaterial(opts) {
       uHasMap: { value: map ? 1 : 0 },
       uBump: { value: mapBump },
       uHasBump: { value: mapBump ? 1 : 0 },
+      uTurb: { value: getTurbulence() ? 1 : 0 },
       uColA: { value: new THREE.Color(colA) },
       uColB: { value: new THREE.Color(colB) },
       uColC: { value: new THREE.Color(colC) },
@@ -189,6 +191,7 @@ export function createGasGiantMaterial(opts) {
       uniform float uHasMap;
       uniform sampler2D uBump;
       uniform float uHasBump;
+      uniform float uTurb;
       uniform vec3 uColA;
       uniform vec3 uColB;
       uniform vec3 uColC;
@@ -207,9 +210,9 @@ export function createGasGiantMaterial(opts) {
         vec3 V = normalize(cameraPosition - vW);
         vec3 L = normalize(-vW); // 太阳位于原点
         float lat = asin(clamp(p.y, -1.0, 1.0));
-        // 纬向急流：交替西风/东风带，不同纬度流速不同
+        // 纬向急流：交替西风/东风带，不同纬度流速不同；uTurb=0 时冻结流动
         float jet = sin(lat * uBands * 3.14159);
-        float shift = uTime * uFlow * (0.55 + 0.75 * jet * jet);
+        float shift = uTurb > 0.5 ? uTime * uFlow * (0.55 + 0.75 * jet * jet) : 0.0;
         vec3 q = rotY(p, shift);
 
         // 真实 NASA 贴图：按纬度差速偏移 u 采样（真实细节 + 流动）
@@ -225,17 +228,25 @@ export function createGasGiantMaterial(opts) {
           bumpShade = 0.72 + 0.5 * texture2D(uBump, vec2(u2, vUv.y)).r;
         }
 
-        // 多尺度域扭曲（缓慢演化）
-        float w1 = fbm(q * 1.7 + vec3(0.0, uTime * 0.005, 0.0));
-        float w2 = fbm(q * 4.2 + vec3(7.3, uTime * 0.008, 2.1) + w1 * 0.8);
+        // 多尺度域扭曲（缓慢演化；uTurb=0 时跳过噪声计算，静态贴图）
+        float w1 = 0.5;
+        float w2 = 0.5;
+        float fil = 0.5;
+        float fil2 = 0.5;
+        if (uTurb > 0.5) {
+          w1 = fbm(q * 1.7 + vec3(0.0, uTime * 0.005, 0.0));
+          w2 = fbm(q * 4.2 + vec3(7.3, uTime * 0.008, 2.1) + w1 * 0.8);
+        }
 
         // 扭曲纬度 → 波状混沌的带边界
         float latW = lat + (w1 - 0.5) * 0.32 + (w2 - 0.5) * 0.10;
         float bandV = sin(latW * uBands * 3.14159);
 
         // 沿经度拉伸的湍流丝（纬向流把云特征拉长成纤维状）
-        float fil  = fbm(vec3(q.x * 2.0, q.y * 10.0, q.z * 2.0) + vec3(w1 * 2.2) + vec3(uTime * 0.01));
-        float fil2 = fbm(vec3(q.x * 1.3, q.y * 20.0, q.z * 1.3) + vec3(w2 * 1.8) + vec3(4.4, uTime * 0.014, 0.0));
+        if (uTurb > 0.5) {
+          fil  = fbm(vec3(q.x * 2.0, q.y * 10.0, q.z * 2.0) + vec3(w1 * 2.2) + vec3(uTime * 0.01));
+          fil2 = fbm(vec3(q.x * 1.3, q.y * 20.0, q.z * 1.3) + vec3(w2 * 1.8) + vec3(4.4, uTime * 0.014, 0.0));
+        }
 
         // 区（亮）/ 带（暗）基底
         float zoneMask = smoothstep(-0.35, 0.35, bandV);
@@ -268,13 +279,13 @@ export function createGasGiantMaterial(opts) {
             float d = acos(clamp(dot(p, sd), -1.0, 1.0));
             if (d < sp.w) {
               float fall = smoothstep(sp.w, sp.w * 0.12, d);
-              vec3 sw = rotAxis(p, sd, uTime * 0.5 * fall + 0.1);
+              vec3 sw = rotAxis(p, sd, uTime * uTurb * 0.5 * fall + 0.1);
               float sn = fbm(sw * 12.0 + vec3(uTime * 0.05));
               vec3 sc = uSpotCols[i] * (0.72 + 0.5 * sn);
               if (i == 0) {
                 // 主风暴：螺旋臂结构
                 float ang = atan(dot(cross(sd, p), vec3(0.0, 1.0, 0.0)), dot(p, sd));
-                sc *= 0.85 + 0.25 * sin(ang * 3.0 + uTime * 0.4);
+                sc *= 0.85 + 0.25 * sin(ang * 3.0 + uTime * uTurb * 0.4);
               }
               col = mix(col, sc, fall * 0.92);
             }

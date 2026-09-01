@@ -8,10 +8,10 @@ export const QUALITY_PRESETS = {
     texSize: 512,
     segPlanet: 48,
     segSun: 80,
-    beltRocks: 400,
-    beltDust: 1600,
-    ringParticles: 1200,
-    jupiterRingParticles: 350,
+    beltRocks: 800,
+    beltDust: 3000,
+    ringParticles: 2000,
+    jupiterRingParticles: 500,
     bhSteps: 60,
     pixelRatio: 1
   },
@@ -20,10 +20,10 @@ export const QUALITY_PRESETS = {
     texSize: 1024,
     segPlanet: 96,
     segSun: 128,
-    beltRocks: 900,
-    beltDust: 3600,
-    ringParticles: 2600,
-    jupiterRingParticles: 700,
+    beltRocks: 1600,
+    beltDust: 6000,
+    ringParticles: 3600,
+    jupiterRingParticles: 900,
     bhSteps: 110,
     pixelRatio: 1.5
   },
@@ -32,10 +32,10 @@ export const QUALITY_PRESETS = {
     texSize: 2048,
     segPlanet: 128,
     segSun: 160,
-    beltRocks: 1600,
-    beltDust: 6400,
-    ringParticles: 4500,
-    jupiterRingParticles: 1200,
+    beltRocks: 2800,
+    beltDust: 10000,
+    ringParticles: 6000,
+    jupiterRingParticles: 1500,
     bhSteps: 170,
     pixelRatio: 2
   }
@@ -44,6 +44,17 @@ export const QUALITY_PRESETS = {
 export const QUALITY_ORDER = ['low', 'medium', 'high'];
 
 let currentKey = 'medium';
+
+// 行星表面湍流全局开关（关闭后气态行星为静态真实贴图）
+let turbulenceOn = true;
+
+export function getTurbulence() {
+  return turbulenceOn;
+}
+
+export function setTurbulence(v) {
+  turbulenceOn = !!v;
+}
 
 export function getQualityKey() {
   return currentKey;
