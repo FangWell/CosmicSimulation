@@ -254,8 +254,7 @@ export function createGasGiantMaterial(opts) {
           float shearN = clamp(shear * 0.22, 0.0, 1.6);
           fil  = fbm(vec3(q.x * 2.0, q.y * 10.0, q.z * 2.0) + vec3(w1 * 2.2) + vec3(uTime * 0.014 * (0.6 + shearN * 0.8)));
           fil2 = fbm(vec3(q.x * 1.3, q.y * 20.0, q.z * 1.3) + vec3(w2 * 1.8) + vec3(4.4, uTime * 0.02 * (0.5 + shearN * 0.6), 0.0));
-        }
-
+        }        // 占位：保持行数稳定
         // 区（亮）/ 带（暗）基底
         float zoneMask = smoothstep(-0.35, 0.35, bandV);
         vec3 col = mix(uColB, uColA, zoneMask);
