@@ -10,7 +10,7 @@ export const QUALITY_PRESETS = {
     segSun: 80,
     beltRocks: 800,
     beltDust: 3000,
-    ringParticles: 2000,
+    ringParticles: 3000,
     jupiterRingParticles: 500,
     bhSteps: 60,
     pixelRatio: 1
@@ -22,7 +22,7 @@ export const QUALITY_PRESETS = {
     segSun: 128,
     beltRocks: 1600,
     beltDust: 6000,
-    ringParticles: 3600,
+    ringParticles: 5200,
     jupiterRingParticles: 900,
     bhSteps: 110,
     pixelRatio: 1.5
@@ -34,7 +34,7 @@ export const QUALITY_PRESETS = {
     segSun: 160,
     beltRocks: 2800,
     beltDust: 10000,
-    ringParticles: 6000,
+    ringParticles: 9000,
     jupiterRingParticles: 1500,
     bhSteps: 170,
     pixelRatio: 2

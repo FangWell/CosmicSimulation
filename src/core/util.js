@@ -6,8 +6,8 @@ export function easeInOutCubic(t) {
 }
 
 /** 为天体挂载拾取信息 */
-export function tagPickable(obj, { name, desc, focusRadius }) {
-  obj.userData = { ...obj.userData, name, desc, focusRadius };
+export function tagPickable(obj, { name, desc, focusRadius, bodyRadius }) {
+  obj.userData = { ...obj.userData, name, desc, focusRadius, bodyRadius };
   return obj;
 }
 

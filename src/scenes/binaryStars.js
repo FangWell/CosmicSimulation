@@ -71,7 +71,12 @@ export function createBinaryStars() {
       new THREE.LineBasicMaterial({ color: 0x5a6ca8, transparent: true, opacity: 0.5 })
     );
   }
-  group.add(ellipseLine(baryA / a), ellipseLine(baryB / a));
+  // 两颗恒星始终位于质心两侧，因此它们的近星点方向必然相差 180°。
+  // 主星轨道的近星点在 +x 轴（ellipseLine 默认），伴星轨道须旋转 π，伴星才会落在自己的轨道线上。
+  const orbitA = ellipseLine(baryA / a);
+  const orbitB = ellipseLine(baryB / a);
+  orbitB.rotation.y = Math.PI;
+  group.add(orbitA, orbitB);
 
   // ── 环双星行星 ──
   const planet = new THREE.Mesh(

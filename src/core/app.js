@@ -13,7 +13,7 @@ import { disposeObject, easeInOutCubic } from './util.js';
 import { getQuality, getQualityKey, setQualityKey, getTurbulence, setTurbulence as setTurbGlobal } from './quality.js';
 
 const SCENES = {
-  solar: { create: createSolarSystem, overview: { pos: [0, 42000, 98000], target: [0, 0, 0] } },
+  solar: { create: createSolarSystem, overview: { pos: [0, 1100, 2400], target: [0, 0, 0] } },
   binary: { create: createBinaryStars, overview: { pos: [0, 24, 50], target: [0, 0, 0] } },
   nebula: { create: createNebula, overview: { pos: [12, 12, 66], target: [0, 0, 0] } },
   blackhole: { create: createBlackHole, overview: { pos: [9, 6, 22], target: [0, 0, 0] } }
@@ -30,9 +30,11 @@ export function createApp(container) {
 
   // ── 场景 / 相机 ──
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x02020a);
+  // 宇宙背景并非纯黑：真实星空带极暗的深蓝底（微弱的星际光与CBR余辉）。
+  // 用一个很暗但不漆黑的颜色，让小行星带等暗小天体在背景上"浮"出来。
+  scene.background = new THREE.Color(0x0a0d18);
   const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.05, 3000000);
-  camera.position.set(0, 42000, 98000);
+  camera.position.set(0, 1100, 2400);
 
   // ── 轨道控制器 ──
   const controls = new OrbitControls(camera, renderer.domElement);
@@ -98,8 +100,11 @@ export function createApp(container) {
     trackInit = false; // 下一帧先平滑飞到目标
     tween = null;
     const fr = obj.userData.focusRadius || 1;
-    // 允许贴近小天体：动态下限
-    controls.minDistance = Math.max(0.5, fr * 1.6);
+    // 缩放下限基于「真实天体半径」而非「取景半径」：
+    // 取景半径（focusRadius）含环/包络，若以此为下限，土星（含环 2.3R）将无法放大到环近处。
+    // 需把下限降到贴近行星表面（bodyRadius），外行星环/大包络天体才可放大观察冰晶颗粒。
+    const bodyR = obj.userData.bodyRadius || fr;
+    controls.minDistance = Math.max(0.35, bodyR * 1.12);
     callbacks.onPicked?.(obj.userData);
   }
 

@@ -132,6 +132,67 @@ export function createNoise(rand) {
   return { noise, fbm };
 }
 
+/** 三维值噪声 / fBm（用于星云等体素结构，任意方向无接缝要求） */
+export function createNoise3D(rand) {
+  const perm = new Uint8Array(512);
+  const p = new Uint8Array(256);
+  for (let i = 0; i < 256; i++) p[i] = i;
+  for (let i = 255; i > 0; i--) {
+    const j = (rand() * (i + 1)) | 0;
+    const t = p[i];
+    p[i] = p[j];
+    p[j] = t;
+  }
+  for (let i = 0; i < 512; i++) perm[i] = p[i & 255];
+
+  function lattice(ix, iy, iz) {
+    return perm[(perm[(perm[ix & 255] + (iy & 255)) & 255] + (iz & 255)) & 255] / 255;
+  }
+
+  function noise(x, y, z) {
+    const xi = Math.floor(x);
+    const yi = Math.floor(y);
+    const zi = Math.floor(z);
+    const xf = x - xi;
+    const yf = y - yi;
+    const zf = z - zi;
+    const u = xf * xf * (3 - 2 * xf);
+    const v = yf * yf * (3 - 2 * yf);
+    const w = zf * zf * (3 - 2 * zf);
+    const c000 = lattice(xi, yi, zi);
+    const c100 = lattice(xi + 1, yi, zi);
+    const c010 = lattice(xi, yi + 1, zi);
+    const c110 = lattice(xi + 1, yi + 1, zi);
+    const c001 = lattice(xi, yi, zi + 1);
+    const c101 = lattice(xi + 1, yi, zi + 1);
+    const c011 = lattice(xi, yi + 1, zi + 1);
+    const c111 = lattice(xi + 1, yi + 1, zi + 1);
+    const x00 = c000 + (c100 - c000) * u;
+    const x10 = c010 + (c110 - c010) * u;
+    const x01 = c001 + (c101 - c001) * u;
+    const x11 = c011 + (c111 - c011) * u;
+    const y0 = x00 + (x10 - x00) * v;
+    const y1 = x01 + (x11 - x01) * v;
+    return y0 + (y1 - y0) * w;
+  }
+
+  function fbm(x, y, z, octaves) {
+    let sum = 0;
+    let amp = 1;
+    let freq = 1;
+    let norm = 0;
+    for (let o = 0; o < octaves; o++) {
+      sum += noise(x * freq, y * freq, z * freq) * amp;
+      norm += amp;
+      amp *= 0.5;
+      freq *= 2;
+    }
+    return sum / norm;
+  }
+
+  return { noise, fbm };
+}
+
 /** 逐像素生成 canvas，fill(u, v, out[4]) 写出 RGBA */
 function pixelCanvas(w, h, fill) {
   const canvas = document.createElement('canvas');

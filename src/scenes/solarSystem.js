@@ -1,9 +1,10 @@
 /**
- * 太阳系场景：太阳 + 八大行星 + 土星环 + 木星环 + 月球 + 小行星带
+ * 太阳系场景：太阳 + 八大行星 + 土星环 + 木星环 + 各行星主要卫星 + 小行星带
  * - 完整三维轨道根数：偏心率 e、近日点经度 ϖ、轨道倾角 i、升交点经度 Ω（非共面真实轨道）
  * - 开普勒方程牛顿迭代，公转周期遵循第三定律 n ∝ a^(-3/2)
  * - 画质预设驱动：纹理尺寸 / 网格精度 / 陨石与环粒子数量
- * - 小行星带 = 实例化 3D 陨石 + 微型砾石层（差速公转+翻滚）；行星环 = 粒子冰砾（含卡西尼缝）
+ * - 小行星带 = 实例化 3D 陨石 + 微型砾石层（差速公转+翻滚），呈结节状非均匀分布；
+ *   含柯克伍德缝、随木星共转的希尔达三角群与木星 L4/L5 的特洛伊/希腊群；行星环 = 粒子冰砾（含卡西尼缝）
  */
 import * as THREE from 'three';
 import {
@@ -28,12 +29,12 @@ const TAU = Math.PI * 2;
 // tilt=自转轴倾角 spin=自转速度（金星为负=逆行）—— 轨道要素取真实值
 const PLANETS = [
   {
-    key: 'mercury', name: '水星 ☿', radius: 0.343, a: 11.61, e: 0.2056, inc: 7.0, node: 48.3, varpi: 77 * DEG, tilt: 0.03 * DEG, spin: 0.03,
+    key: 'mercury', name: '水星 ☿', radius: 0.45, a: 7.0, e: 0.2056, inc: 7.0, node: 48.3, varpi: 77 * DEG, tilt: 0.03 * DEG, spin: 0.03,
     tex: () => rockyTexture({ base: '#9c8e7e', shades: ['#6e635a', '#b0a292', '#57504a', '#c2b5a4'], craters: 170, seed: 11, size: getQuality().texSize }),
     desc: '距离太阳最近的行星，轨道偏心率高达 0.206（八大行星中最扁），轨道面还偏离黄道 7°，表面昼夜温差超过 600℃。'
   },
   {
-    key: 'venus', name: '金星 ♀', radius: 0.847, a: 21.69, e: 0.0068, inc: 3.4, node: 76.7, varpi: 131 * DEG, tilt: 2.6 * DEG, spin: -0.015, atmo: [0xffdf9e, 0.9],
+    key: 'venus', name: '金星 ♀', radius: 1.10, a: 11, e: 0.0068, inc: 3.4, node: 76.7, varpi: 131 * DEG, tilt: 2.6 * DEG, spin: -0.015, atmo: [0xffdf9e, 0.9],
     dyn: {
       colA: '#f8ecc8', colB: '#c8a060', colC: '#e8d0a0', colD: '#d8c8a8', rim: '#ffdf9e',
       flow: 0.1, bands: 4,
@@ -43,17 +44,17 @@ const PLANETS = [
     desc: '被浓密的二氧化碳大气与硫酸云层包裹，温室效应使其成为太阳系最热的行星。云顶以远超自转的速度超速流动（动态渲染），云层纹理下隐约可见雷达测绘的地形阴影。'
   },
   {
-    key: 'earth', name: '地球 ♁', radius: 0.896, a: 30, e: 0.0167, inc: 0.0, node: 0.0, varpi: 103 * DEG, tilt: 23.4 * DEG, spin: 0.4, atmo: [0x7fb4ff, 1.3],
+    key: 'earth', name: '地球 ♁', radius: 1.17, a: 15, e: 0.0167, inc: 0.0, node: 0.0, varpi: 103 * DEG, tilt: 23.4 * DEG, spin: 0.4, atmo: [0x7fb4ff, 1.3],
     tex: () => earthTexture(11, getQuality().texSize),
     desc: '目前已知唯一存在生命的星球，71% 的表面被海洋覆盖。地球轨道面即黄道面（倾角 0°），注意观察大气边缘的瑞利散射蓝辉光。'
   },
   {
-    key: 'mars', name: '火星 ♂', radius: 0.476, a: 45.72, e: 0.0934, inc: 1.85, node: 49.6, varpi: 336 * DEG, tilt: 25.2 * DEG, spin: 0.38, atmo: [0xff9a70, 0.4],
+    key: 'mars', name: '火星 ♂', radius: 0.62, a: 22.5, e: 0.0934, inc: 1.85, node: 49.6, varpi: 336 * DEG, tilt: 25.2 * DEG, spin: 0.38, atmo: [0xff9a70, 0.4],
     tex: () => rockyTexture({ base: '#c1583a', shades: ['#7a3520', '#a34a2c', '#d97a4e', '#e89a6a'], craters: 90, polar: 0.085, seed: 13, size: getQuality().texSize }),
     desc: '红色的荒漠行星，拥有太阳系最高的火山——奥林帕斯山，两极覆盖着二氧化碳干冰极冠。'
   },
   {
-    key: 'jupiter', name: '木星 ♃', radius: 9.8, a: 156.1, e: 0.0484, inc: 1.3, node: 100.5, varpi: 14 * DEG, tilt: 3.1 * DEG, spin: 0.95, atmo: [0xd8b28a, 0.35], faintRing: true,
+    key: 'jupiter', name: '木星 ♃', radius: 12.7, a: 78, e: 0.0484, inc: 1.3, node: 100.5, varpi: 14 * DEG, tilt: 3.1 * DEG, spin: 0.95, atmo: [0xd8b28a, 0.35], faintRing: true,
     dyn: {
       colA: '#f2e8d8', colB: '#96562e', colC: '#c8823e', colD: '#8fa0b5', rim: '#e8cfa8',
       flow: 0.05, bands: 9,
@@ -67,7 +68,7 @@ const PLANETS = [
     desc: '太阳系最大的行星。条带为动态渲染：不同纬度的急流以不同速度流动，大红斑涡旋在缓慢旋转。它还拥有一圈紧贴行星的暗淡尘埃环（约 1.40~1.62 R_J），与小行星带并不相交。'
   },
   {
-    key: 'saturn', name: '土星 ♄', radius: 8.19, a: 286.1, e: 0.0542, inc: 2.49, node: 113.7, varpi: 93 * DEG, tilt: 26.7 * DEG, spin: 0.9, ring: true, atmo: [0xe6d3a8, 0.3],
+    key: 'saturn', name: '土星 ♄', radius: 10.6, a: 143, e: 0.0542, inc: 2.49, node: 113.7, varpi: 93 * DEG, tilt: 26.7 * DEG, spin: 0.9, ring: true, atmo: [0xe6d3a8, 0.3],
     dyn: {
       colA: '#f4e6c2', colB: '#b08a50', colC: '#d8b878', colD: '#a8b0a0', rim: '#e6d3a8',
       flow: 0.035, bands: 8,
@@ -76,7 +77,7 @@ const PLANETS = [
     desc: '以壮观的冰质光环著称，平均密度比水还低。光环由无数冰砾与岩屑构成——放大观察可以看到单独的颗粒，卡西尼缝处几乎没有物质。'
   },
   {
-    key: 'uranus', name: '天王星 ♅', radius: 3.57, a: 575.7, e: 0.0472, inc: 0.77, node: 74.0, varpi: 173 * DEG, tilt: 97.8 * DEG, spin: 0.55, atmo: [0xa8e4ea, 0.5],
+    key: 'uranus', name: '天王星 ♅', radius: 4.6, a: 288, e: 0.0472, inc: 0.77, node: 74.0, varpi: 173 * DEG, tilt: 97.8 * DEG, spin: 0.55, atmo: [0xa8e4ea, 0.5],
     dyn: {
       colA: '#c8ecf0', colB: '#5a9aa8', colC: '#8ec4cc', colD: '#b8d8dc', rim: '#a8e4ea',
       flow: 0.02, bands: 3
@@ -84,7 +85,7 @@ const PLANETS = [
     desc: '一颗"躺着"自转的冰巨星，自转轴倾角约 98°，可能源于远古的巨型撞击。'
   },
   {
-    key: 'neptune', name: '海王星 ♆', radius: 3.43, a: 902.1, e: 0.0086, inc: 1.77, node: 131.8, varpi: 48 * DEG, tilt: 28.3 * DEG, spin: 0.62, atmo: [0x6f9fff, 0.6],
+    key: 'neptune', name: '海王星 ♆', radius: 4.45, a: 451, e: 0.0086, inc: 1.77, node: 131.8, varpi: 48 * DEG, tilt: 28.3 * DEG, spin: 0.62, atmo: [0x6f9fff, 0.6],
     dyn: {
       colA: '#4a7de0', colB: '#16276e', colC: '#2e4ab0', colD: '#7a9ae8', rim: '#6f9fff',
       flow: 0.09, bands: 5,
@@ -97,6 +98,46 @@ const PLANETS = [
 
 const SUN_DESC = '太阳系的中心恒星（G 型主序星）。表面叠加 NASA 真实贴图与动态渲染：对流米粒组织不断翻滚、黑子随磁场缓慢演化，并呈现真实的临边昏暗与差速自转。';
 const MOON_DESC = '地球唯一的天然卫星，沿椭圆轨道潮汐锁定运行，永远以同一面朝向地球。';
+
+// 各行星的天然卫星（真实主要卫星；因行星半径被视觉放大 ×700，轨道距离按可读性压缩）
+// 字段：name/desc/radius(半径)/a(半长轴)/e(偏心率)/incDeg(轨道倾角)/varpi/n(角速度)/base/shades/craters/polar/seed
+const PLANET_MOONS = {
+  mars: [
+    { name: '火卫一 福波斯', desc: '火星最大的卫星，形状像一枚被陨石坑覆盖的土豆，距火星仅 6000km，正以每年 1.8m 的速度螺旋靠近火星。', radius: 0.055, a: 0.85, e: 0.015, incDeg: 1, varpi: 0.5, n: 2.2, base: '#7d766f', shades: ['#5f5a53', '#9a938c', '#4a443e', '#aca59c'], craters: 150, seed: 41 },
+    { name: '火卫二 得摩斯', desc: '火星外侧的微型卫星，表面被一层细尘覆盖，坑洞大多被掩埋，看起来比火卫一光滑得多。', radius: 0.04, a: 1.15, e: 0.0005, incDeg: 2, varpi: 1.2, n: 1.5, base: '#98918a', shades: ['#6e6761', '#b8b1a9', '#57514b', '#c9c2bb'], craters: 80, seed: 42 }
+  ],
+  jupiter: [
+    { name: '木卫一 艾奥', desc: '太阳系火山活动最剧烈的天体，表面遍布黄色硫岩与黑色熔岩湖，被木星的潮汐力持续拉扯。', radius: 0.22, a: 22, e: 0.004, incDeg: 0.2, varpi: 0.3, n: 0.55, base: '#d8b54a', shades: ['#b8913a', '#e8cc72', '#a87c2f', '#f0e09a'], craters: 40, polar: 0, seed: 51 },
+    { name: '木卫二 欧罗巴', desc: '一颗冰壳星球，冰下藏有液态海洋——被认为是太阳系中除地球外最可能存在生命的地方。', radius: 0.19, a: 24.5, e: 0.009, incDeg: 0.4, varpi: 1.1, n: 0.48, base: '#dcd6c8', shades: ['#b8b2a2', '#efeadf', '#a89e8f', '#f6f2ea'], craters: 20, polar: 0.6, seed: 52 },
+    { name: '木卫三 盖尼米德', desc: '太阳系最大的卫星，比水星还大。拥有自己的磁场与冰封表面下的咸水海洋。', radius: 0.30, a: 28, e: 0.001, incDeg: 0.2, varpi: 0.8, n: 0.40, base: '#a8988a', shades: ['#8a7b6e', '#c2b4a6', '#6e5f52', '#d4c8ba'], craters: 120, polar: 0.3, seed: 53 },
+    { name: '木卫四 卡利斯托', desc: '太阳系陨石坑最密集的天体，古老表面几乎未被改造，布满冰川与撞击坑。', radius: 0.27, a: 32, e: 0.007, incDeg: 0.2, varpi: 1.6, n: 0.33, base: '#7d7468', shades: ['#5f574c', '#9a9286', '#483f35', '#a89f92'], craters: 180, seed: 54 },
+    { name: '木卫五 阿马尔塞', desc: '木星内侧的一颗红色不规则卫星，表面布满陨石坑与火山口，藏身于木星暗淡的尘埃环之内。', radius: 0.07, a: 18, e: 0.003, incDeg: 0.3, varpi: 0.9, n: 0.65, base: '#c08a6a', shades: ['#9f6a4a', '#d9a97e', '#8a5638', '#e2bb90'], craters: 120, seed: 55 },
+    { name: '木卫六 希玛利亚', desc: '木星最大的不规则卫星，灰暗色，是一组在椭圆轨道上绕木星旋转的逆行小卫星群的成员。', radius: 0.08, a: 36, e: 0.15, incDeg: 6, varpi: 1.2, n: 0.23, base: '#7a7268', shades: ['#5c554c', '#9a9288', '#463f38', '#aba297'], craters: 100, seed: 56 }
+  ],
+  saturn: [
+    { name: '土卫二 恩克拉多斯', desc: '喷发冰泉的冰卫星，南极"虎纹"裂缝不断向太空喷出水汽——这些冰晶正是土星 E 环的物质来源。', radius: 0.11, a: 26, e: 0.005, incDeg: 0.4, varpi: 0.9, n: 0.40, base: '#eef3f7', shades: ['#d0d8e0', '#ffffff', '#c0ccd8', '#f2f6fa'], craters: 30, polar: 1, seed: 61 },
+    { name: '土卫六 泰坦', desc: '土星最大的卫星，拥有浓密的氮气大气与甲烷湖泊，是目前唯一被证实有稳定液态地表的天体。', radius: 0.32, a: 30, e: 0.029, incDeg: 0.3, varpi: 0.4, n: 0.30, base: '#d8a75f', shades: ['#c08f45', '#e8c67f', '#a87a38', '#f0dca0'], craters: 10, polar: 0.2, seed: 62 },
+    { name: '土卫一 弥玛斯', desc: '土星内侧的冰卫星，巨大的赫歇尔陨石坑令它酷似《星球大战》中的"死星"，紧贴主环外缘运行。', radius: 0.06, a: 25.5, e: 0.02, incDeg: 0.3, varpi: 1.4, n: 0.39, base: '#d8dcde', shades: ['#b8bcc0', '#eef0f2', '#a8acb0', '#f2f4f6'], craters: 160, polar: 0.2, seed: 63 },
+    { name: '土卫三 忒堤斯', desc: '冰质卫星，表面布满陨石坑，一条横贯全球的巨大峡谷"伊萨卡峡谷"令它格外醒目。', radius: 0.13, a: 27.0, e: 0.001, incDeg: 0.3, varpi: 0.8, n: 0.36, base: '#e8ecec', shades: ['#ccd0d2', '#ffffff', '#c2c8cc', '#f6f8f8'], craters: 90, polar: 0.5, seed: 64 },
+    { name: '土卫四 狄俄涅', desc: '冰卫星，表面分布着被称为"细丝"的浅色亮纹，可能与冰崖或构造断裂有关。', radius: 0.13, a: 28.0, e: 0.002, incDeg: 0.3, varpi: 1.1, n: 0.34, base: '#e4e8e8', shades: ['#c6ccce', '#f8faf8', '#b8c0c2', '#f2f4f2'], craters: 100, polar: 0.4, seed: 65 },
+    { name: '土卫五 瑞亚', desc: '土星第二大卫星，冰质表面密布陨石坑，是太阳系中最古老的表面之一。', radius: 0.15, a: 29.0, e: 0.001, incDeg: 0.3, varpi: 0.5, n: 0.32, base: '#d0d4d6', shades: ['#b0b6b8', '#e8ecec', '#a0a6a8', '#f0f2f2'], craters: 150, polar: 0.3, seed: 66 },
+    { name: '土卫七 许珀里翁', desc: '形状不规则、像海绵一样多孔的冰卫星，自转混沌，是太阳系中已知最大的非球形天体。', radius: 0.07, a: 31.5, e: 0.02, incDeg: 0.4, varpi: 1.7, n: 0.28, base: '#b09a82', shades: ['#8a7862', '#cdbfa8', '#77664f', '#d8ccb8'], craters: 220, seed: 67 },
+    { name: '土卫八 伊阿珀托斯', desc: '以"阴阳脸"闻名的冰卫星——一面亮如白雪，另一面暗如沥青，赤道还有一条环脊横贯全球。', radius: 0.15, a: 33, e: 0.03, incDeg: 0.4, varpi: 1.0, n: 0.26, base: '#7a6a55', shades: ['#554736', '#a89478', '#3f332a', '#c9b79a'], craters: 90, polar: 0.5, seed: 68 },
+    { name: '土卫九 福柏', desc: '土星最外层的大卫星，暗色、形状不规则并逆向公转，可能是被土星俘获的柯伊伯带天体。', radius: 0.07, a: 40, e: 0.16, incDeg: 5, varpi: 0.4, n: -0.20, base: '#5a554e', shades: ['#423e38', '#736d64', '#34302b', '#8a847a'], craters: 180, seed: 69 }
+  ],
+  uranus: [
+    { name: '天卫五 米兰达', desc: '地形反差极大的冰卫星，拥有太阳系最高的悬崖——高达 20km 的维罗纳断崖。', radius: 0.055, a: 6.0, e: 0.001, incDeg: 0.1, varpi: 0.6, n: 0.95, base: '#c8c8c0', shades: ['#a8a8a0', '#e0e0d8', '#909088', '#ececea'], craters: 40, seed: 71 },
+    { name: '天卫一 艾瑞尔', desc: '天王星最亮的卫星，表面布满沟壑与峡谷，可能是冰火山活动的遗迹。', radius: 0.11, a: 7.5, e: 0.001, incDeg: 0.1, varpi: 1.0, n: 0.72, base: '#d4d8d4', shades: ['#b0b6b2', '#eef0ee', '#9aa09c', '#f4f6f4'], craters: 50, polar: 0.4, seed: 72 },
+    { name: '天卫二 乌姆柏里厄', desc: '天王星最暗的卫星，表面布满古老撞击坑，可能是最原始、未被改造过的天王星卫星。', radius: 0.10, a: 8.5, e: 0.004, incDeg: 0.2, varpi: 0.2, n: 0.60, base: '#88888a', shades: ['#6a6a6c', '#a4a4a6', '#555557', '#b6b6b8'], craters: 130, seed: 73 },
+    { name: '天卫三 泰坦妮亚', desc: '天王星最大的卫星，表面被峡谷与断层切割，天空中悬着暗淡的环带。', radius: 0.16, a: 10.5, e: 0.001, incDeg: 0.1, varpi: 1.3, n: 0.50, base: '#c6c4c0', shades: ['#a2a09c', '#e4e2de', '#8a8884', '#eeece8'], craters: 90, polar: 0.2, seed: 74 },
+    { name: '天卫四 奥伯伦', desc: '天王星第二大的卫星，也是它最外面的大卫星，表面遍布撞击坑，坑底常呈现出暗色物质。', radius: 0.14, a: 12.0, e: 0.001, incDeg: 0.1, varpi: 0.9, n: 0.45, base: '#abada6', shades: ['#8a8c85', '#c8cac2', '#6c6e66', '#d6d8d0'], craters: 110, seed: 75 }
+  ],
+  neptune: [
+    { name: '海卫一 特里同', desc: '海王星最大的卫星，逆向公转（轨道方向与海王星自转相反），可能是被海王星俘获的柯伊伯带天体，表面有冰火山喷发。', radius: 0.19, a: 7.5, e: 0.0005, incDeg: 130.0, varpi: 0.7, n: -0.60, base: '#cfe0f0', shades: ['#aac4dc', '#eef6ff', '#93aed0', '#f4f8ff'], craters: 25, polar: 0.7, seed: 81 },
+    { name: '海卫八 普罗透斯', desc: '海王星第二大卫星，形状不规则、暗色，表面布满陨石坑，紧贴海王星以极短周期快速公转。', radius: 0.10, a: 5.4, e: 0.0005, incDeg: 0.2, varpi: 0.6, n: 3.9, base: '#6e6a66', shades: ['#55524e', '#8a8680', '#45423c', '#9a968e'], craters: 140, seed: 82 },
+    { name: '海卫二 涅瑞伊得', desc: '海王星内侧冰卫星，拥有太阳系中最极端的离心轨道之一（偏心约 0.75），远离海王星缓慢游移。', radius: 0.07, a: 15, e: 0.3, incDeg: 8, varpi: 1.1, n: 0.86, base: '#8a8478', shades: ['#6e695f', '#a49d90', '#59554c', '#b2ab9e'], craters: 80, seed: 83 }
+  ]
+};
 
 /** 用方向哈希噪声制作不规则陨石几何（同方向同位移 → 无裂缝） */
 function makeRockGeometry(seed, detail = 1) {
@@ -116,7 +157,13 @@ function makeRockGeometry(seed, detail = 1) {
 
 /** 实例化小天体集合（小行星带陨石 / 行星环冰砾共用） */
 function makeInstancedSwarm({ geometry, color, count, sample, brightness = 0.15 }) {
-  const mat = new THREE.MeshStandardMaterial({ color, roughness: 1, metalness: 0, flatShading: true });
+  // 自发光下限：真实小天体反射阳光，不会漆黑一片。给每个材料一个
+  // 基于自身颜色的微弱自发光(HDR)，保证在黑暗背景下仍隐约可见。
+  const mat = new THREE.MeshStandardMaterial({
+    color, roughness: 1, metalness: 0, flatShading: true,
+    emissive: new THREE.Color(color).multiplyScalar(0.10),
+    emissiveIntensity: 1
+  });
   const im = new THREE.InstancedMesh(geometry, mat, count);
   im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   im.frustumCulled = false; // 实例分散在各处，禁用视锥剔除防止整体消失
@@ -168,36 +215,53 @@ export function createSolarSystem() {
   const dynamics = [];  // 动态着色器材质（uTime 驱动）
   const rand = mulberry32(2024);
 
-  group.add(new THREE.AmbientLight(0x8899bb, 0.45));
-  const sunLight = new THREE.PointLight(0xfff0dd, 2.6, 0, 0); // decay=0：真实距离下外行星也能被照亮
+  group.add(new THREE.AmbientLight(0x8899bb, 0.75));
+  const sunLight = new THREE.PointLight(0xfff0dd, 3.2, 0, 0); // decay=0：真实距离下外行星也能被照亮
   group.add(sunLight);
 
   // ── 太阳（NASA 贴图 + 动态着色器：对流米粒/黑子/临边昏暗/差速自转） ──
   const sunMat = createSunMaterial(realTex('sun') || null);
   dynamics.push(sunMat);
   const sun = new THREE.Mesh(
-    // 太阳 r=8.5：轨道为真实距离（1AU=30），水星近日点 9.22 > 8.5+0.34=8.84 安全
-    new THREE.SphereGeometry(8.5, q.segSun, Math.round(q.segSun * 0.65)),
+    // 太阳 r=4.5：轨道压缩（1AU=15），水星近日点 5.56 > 4.5+0.45=4.95 安全
+    new THREE.SphereGeometry(4.5, q.segSun, Math.round(q.segSun * 0.65)),
     sunMat
   );
-  tagPickable(sun, { name: '太阳 ☀️', desc: SUN_DESC, focusRadius: 8.5 });
+  tagPickable(sun, { name: '太阳 ☀️', desc: SUN_DESC, focusRadius: 4.5 });
   group.add(sun);
   pickables.push(sun);
 
   const glow1 = new THREE.Sprite(new THREE.SpriteMaterial({
     map: glowTexture('255,190,90'), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.85
   }));
-  glow1.scale.set(36, 36, 1);
+  glow1.scale.set(9, 9, 1);
   sun.add(glow1);
   const glow2 = new THREE.Sprite(new THREE.SpriteMaterial({
     map: glowTexture('255,150,60'), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.3
   }));
-  glow2.scale.set(76, 76, 1);
+  glow2.scale.set(13, 13, 1);
   sun.add(glow2);
 
   // ── 行星 ──
-  const K = 20; // 开普勒常数（1AU=30 单位，地球年约 52 秒）
+  const K = 7; // 开普勒常数（1AU=15 单位，地球年约 52 秒）
   let moonMesh = null;
+
+  // 通用卫星：程序化岩石/冰面纹理 + 椭圆轨道（轨道倾角通过 group 旋转表达，与月球一致）
+  function makeMoon(holder, mo) {
+    const orbit = new THREE.Group();
+    orbit.rotation.x = (mo.incDeg || 0) * DEG;
+    holder.add(orbit);
+    const moonMap = rockyTexture({ base: mo.base, shades: mo.shades, craters: mo.craters ?? 90, polar: mo.polar ?? 0, seed: mo.seed, size: q.texSize });
+    const mesh = new THREE.Mesh(
+      new THREE.SphereGeometry(mo.radius, Math.round(q.segPlanet * 0.62), Math.round(q.segPlanet * 0.46)),
+      new THREE.MeshStandardMaterial({ map: moonMap, roughness: 1, metalness: 0 })
+    );
+    orbit.add(mesh);
+    tagPickable(mesh, { name: mo.name, desc: mo.desc, focusRadius: mo.radius * 1.18, bodyRadius: mo.radius });
+    pickables.push(mesh);
+    movers.push({ obj: mesh, a: mo.a, e: mo.e ?? 0, inc: 0, node: 0, varpi: mo.varpi ?? 0, n: mo.n, M0: rand() * TAU, tidal: true });
+    return mesh;
+  }
   let saturnHolder = null;
   let saturnRingMat = null;
 
@@ -227,14 +291,14 @@ export function createSolarSystem() {
     holder.add(mesh);
     holder.rotation.z = p.tilt; // 真实自转轴倾角
     group.add(holder);
-    tagPickable(mesh, { name: p.name, desc: p.desc, focusRadius: p.ring ? p.radius * 2.3 : p.radius });
+    tagPickable(mesh, { name: p.name, desc: p.desc, focusRadius: p.ring ? p.radius * 2.3 : p.radius, bodyRadius: p.radius });
     pickables.push(mesh);
     spinners.push({ mesh, s: p.spin });
 
     // 椭圆轨道线（完整三维轨道根数：倾角 + 升交点）——亮度提升增强结构感
     group.add(new THREE.LineLoop(
-      new THREE.BufferGeometry().setFromPoints(ellipsePoints(p.a, p.e, p.varpi, 256, p.inc * DEG, p.node * DEG)),
-      new THREE.LineBasicMaterial({ color: 0x5a6f9e, transparent: true, opacity: 0.62 })
+      new THREE.BufferGeometry().setFromPoints(ellipsePoints(p.a, p.e, p.varpi, Math.min(2048, Math.max(256, Math.round(p.a * 2))), p.inc * DEG, p.node * DEG)),
+      new THREE.LineBasicMaterial({ color: 0x5a6f9e, transparent: true, opacity: 0.75 })
     ));
 
     // 行星信标：远处可见的柔和光标（近处淡出），缓解空旷感
@@ -276,7 +340,7 @@ export function createSolarSystem() {
       moonOrbit.rotation.x = 5.1 * DEG;
       holder.add(moonOrbit);
       const moon = new THREE.Mesh(
-        new THREE.SphereGeometry(0.245, Math.round(seg * 0.66), Math.round(seg * 0.5)),
+        new THREE.SphereGeometry(0.27, Math.round(seg * 0.66), Math.round(seg * 0.5)),
         (() => {
           const mReal = realTex('moon');
           const mBump = realTex('moonBump');
@@ -289,11 +353,14 @@ export function createSolarSystem() {
         })()
       );
       moonOrbit.add(moon);
-      tagPickable(moon, { name: '月球 🌙', desc: MOON_DESC, focusRadius: 0.28 });
+      tagPickable(moon, { name: '月球 🌙', desc: MOON_DESC, focusRadius: 0.3, bodyRadius: 0.27 });
       pickables.push(moon);
-      movers.push({ obj: moon, a: 0.9, e: 0.0549, inc: 0, node: 0, varpi: 0.8, n: 1.63, M0: 2.0, tidal: true });
+      movers.push({ obj: moon, a: 1.7, e: 0.0549, inc: 0, node: 0, varpi: 0.8, n: 1.63, M0: 2.0, tidal: true });
       moonMesh = moon;
     }
+
+    // 该行星的主要天然卫星（真实主要卫星；轨道距离视觉压缩）
+    for (const mo of (PLANET_MOONS[p.key] || [])) makeMoon(holder, mo);
 
     if (p.ring) {
       // 光环底板（远景）。近景时淡出，露出粒子冰砾
@@ -335,7 +402,7 @@ export function createSolarSystem() {
           return {
             r, a0: rand() * TAU, w: 1.6 / Math.pow(r, 1.5),
             y: (rand() - 0.5) * 0.03,
-            s: 0.008 + Math.pow(rand(), 1.5) * 0.022,
+            s: 0.012 + Math.pow(rand(), 1.6) * 0.036,
             rx: rand() * TAU, rz: rand() * TAU, wx: (rand() - 0.5) * 0.8, wz: (rand() - 0.5) * 0.8
           };
         }
@@ -369,24 +436,70 @@ export function createSolarSystem() {
   }
 
   // ── 小行星带：实例化 3D 陨石（三种形状/色调，差速公转 + 翻滚） ──
+  // 参考真实主带而非均匀圆环：角向聚簇成结节状、径向留出柯克伍德缝；
+  // 并在木星轨道附近加入特洛伊/希腊群（L4/L5）与共轨外缘的希尔达群。
+  const BELT_IN = 33, BELT_OUT = 48; // 真实主带 2.2~3.2 AU（压缩后数值）
+
+  // 木星初始黄经：用于把特洛伊/希腊群锚定在 L4/L5（±60°）
+  const jupiterMover = movers.find((m) => m.a === 78 && m.e === 0.0484);
+  const jp = PLANETS.find((p) => p.key === 'jupiter');
+  const _jupPos = new THREE.Vector3();
+  keplerState(jp.a, jp.e, jp.varpi, jupiterMover.M0, _jupPos, jp.inc * DEG, jp.node * DEG);
+  const jupiterAngle0 = Math.atan2(_jupPos.z, _jupPos.x);
+
+  // 角向聚簇中心（主带各层共享 → 疏密不均的结节状碎石带）
+  const CLUMPS = [];
+  for (let i = 0; i < 9; i++) CLUMPS.push({ c: rand() * TAU, w: 0.18 + rand() * 0.42 });
+  const BELT_GAPS = [];
+  for (let i = 0; i < 4; i++) BELT_GAPS.push({ c: rand() * TAU, w: 0.10 + rand() * 0.16 });
+
+  const angDist = (a, b) => { const d = ((a - b) % TAU + TAU) % TAU; return Math.min(d, TAU - d); };
+  const gauss = () => rand() + rand() + rand() - 1.5; // ~N(0,1) 近似
+
+  // 非均匀主带角向：70% 落入角向结节，30% 弥漫背景，并避开稀疏空洞
+  function beltAngle() {
+    if (rand() < 0.7) {
+      const cl = CLUMPS[(rand() * CLUMPS.length) | 0];
+      return cl.c + gauss() * cl.w;
+    }
+    for (let k = 0; k < 8; k++) {
+      const a = rand() * TAU;
+      let gap = false;
+      for (const g of BELT_GAPS) if (angDist(a, g.c) < g.w) { gap = true; break; }
+      if (!gap) return a;
+    }
+    return rand() * TAU;
+  }
+  // 径向采样：2.2~3.2 AU（33~48），留出约 2.5 AU 的 3:1 柯克伍德缝与边缘稀疏带
+  function beltRadius() {
+    for (let k = 0; k < 8; k++) {
+      const r = BELT_IN + rand() * (BELT_OUT - BELT_IN);
+      if (r > 36.8 && r < 38.2 && rand() < 0.75) continue; // 3:1 柯克伍德缝
+      if (r > 44.6 && r < 46.0 && rand() < 0.5) continue;  // 外缘稀疏
+      return r;
+    }
+    return BELT_IN + rand() * (BELT_OUT - BELT_IN);
+  }
+
   const rockColors = [0x9a8d7a, 0x7d7268, 0x8f7f6a];
   const rockGeos = [makeRockGeometry(101), makeRockGeometry(202), makeRockGeometry(303)];
   const perMesh = Math.ceil(q.beltRocks / rockGeos.length);
+  const beltSample = () => {
+    const r = beltRadius();
+    return {
+      r, a0: beltAngle(), w: 7 / Math.pow(r, 1.5),
+      y: (rand() - 0.5) * 1.2,
+      s: 0.04 + Math.pow(rand(), 2.8) * 0.10,
+      rx: rand() * TAU, rz: rand() * TAU, wx: (rand() - 0.5) * 2.4, wz: (rand() - 0.5) * 2.4
+    };
+  };
   for (let g = 0; g < rockGeos.length; g++) {
     const swarm = makeInstancedSwarm({
       geometry: rockGeos[g],
       color: rockColors[g],
       count: perMesh,
       brightness: 0.22,
-      sample: () => {
-        const r = 66 + rand() * 30; // 真实主带 2.2~3.2 AU
-        return {
-          r, a0: rand() * TAU, w: 20 / Math.pow(r, 1.5),
-          y: (rand() - 0.5) * 2.0,
-          s: 0.02 + Math.pow(rand(), 3.2) * 0.05,
-          rx: rand() * TAU, rz: rand() * TAU, wx: (rand() - 0.5) * 2.4, wz: (rand() - 0.5) * 2.4
-        };
-      }
+      sample: beltSample
     });
     group.add(swarm.im);
     swarms.push(swarm);
@@ -400,11 +513,11 @@ export function createSolarSystem() {
     count: bigCount,
     brightness: 0.2,
     sample: () => {
-      const r = 70 + rand() * 22;
+      const r = 36 + rand() * 11;
       return {
-        r, a0: rand() * TAU, w: 20 / Math.pow(r, 1.5),
-        y: (rand() - 0.5) * 1.2,
-        s: 0.09 + rand() * 0.04,
+        r, a0: beltAngle(), w: 7 / Math.pow(r, 1.5),
+        y: (rand() - 0.5) * 0.9,
+        s: 0.10 + rand() * 0.06,
         rx: rand() * TAU, rz: rand() * TAU, wx: (rand() - 0.5) * 1.2, wz: (rand() - 0.5) * 1.2
       };
     }
@@ -419,11 +532,11 @@ export function createSolarSystem() {
     count: q.beltDust,
     brightness: 0.25,
     sample: () => {
-      const r = 66 + rand() * 30;
+      const r = beltRadius();
       return {
-        r, a0: rand() * TAU, w: 20 / Math.pow(r, 1.5),
-        y: (rand() - 0.5) * 1.6,
-        s: 0.008 + Math.pow(rand(), 1.7) * 0.02,
+        r, a0: beltAngle(), w: 7 / Math.pow(r, 1.5),
+        y: (rand() - 0.5) * 0.9,
+        s: 0.02 + Math.pow(rand(), 1.7) * 0.04,
         rx: rand() * TAU, rz: rand() * TAU, wx: (rand() - 0.5) * 3.0, wz: (rand() - 0.5) * 3.0
       };
     }
@@ -431,19 +544,105 @@ export function createSolarSystem() {
   group.add(pebbleSwarm.im);
   swarms.push(pebbleSwarm);
 
+  // ── 希尔达群（3:2 共振）：旋转三角星形聚簇，把均匀圆环改成真实的"三角形"分布 ──
+  // 真实 Hilda 群在与木星共转的参考系中构成近似等边三角形：
+  //   三个"角"指向木星 L4(+60°)、L5(-60°)、L3(180°) 方向，彼此相隔 120°；
+  //   角为拱点/近日点（远离太阳 ~4.2 AU），物质在此堆叠（密集）；
+  //   边为近拱点（~3.5 AU），轻微外凸、约 1 AU 宽，较稀疏；
+  //   整群以木星平均角速度 nJ 共转，故在惯性系中呈现"随木星旋转的三角形"。
+  const nJ = 7 / Math.pow(78, 1.5); // 木星平均角速度（K=7, a=78）
+  const HILDA_APEX = [Math.PI / 3, -Math.PI / 3, Math.PI]; // L4, L5, L3 相对木星黄经
+  const HILDA_RAPEX = 63;  // 角（拱点）距日半径 ≈ 4.2 AU
+  const HILDA_DIP = 11;    // 边中点向内收量 → 近拱点 ≈ 3.47 AU（边比弦更凸）
+  const hildaCount = Math.max(120, Math.round(q.beltDust * 0.10));
+  const hildaSwarm = makeInstancedSwarm({
+    geometry: makeRockGeometry(606, 1),
+    color: 0x7f9a6e,
+    count: hildaCount,
+    brightness: 0.28,
+    sample: () => {
+      let aRel, rRel;
+      if (rand() < 0.68) {
+        // 角：物质堆叠（密集，角部比边宽 20~40%）
+        const apex = HILDA_APEX[(rand() * 3) | 0];
+        aRel = apex + gauss() * 0.18;
+        rRel = HILDA_RAPEX + gauss() * 1.4;
+      } else {
+        // 边：连接相邻顶点，轻微凸弧，越靠角越密
+        const i = (rand() * 3) | 0;
+        const a0 = HILDA_APEX[i], a1 = HILDA_APEX[(i + 1) % 3];
+        let t = rand();
+        if (rand() < 0.6) t = rand() < 0.5 ? rand() * 0.35 : 1 - rand() * 0.35;
+        let da = a1 - a0;
+        if (da > Math.PI) da -= TAU;
+        if (da < -Math.PI) da += TAU;
+        aRel = a0 + da * t + Math.sin(t * Math.PI) * 0.06; // 轻微外凸
+        rRel = HILDA_RAPEX - HILDA_DIP * Math.sin(t * Math.PI) + gauss() * 0.9;
+      }
+      return {
+        r: rRel, a0: jupiterAngle0 + aRel, w: nJ,
+        y: (rand() - 0.5) * 0.7,
+        s: 0.05 + Math.pow(rand(), 2.0) * 0.05,
+        rx: rand() * TAU, rz: rand() * TAU, wx: (rand() - 0.5) * 2.0, wz: (rand() - 0.5) * 2.0
+      };
+    }
+  });
+  group.add(hildaSwarm.im);
+  swarms.push(hildaSwarm);
+
+  // ── 特洛伊群（木星 L4，领先 +60°）与希腊群（L5，落后 -60°）：与木星 1:1 共轨 ──
+  const trojCount = Math.max(120, Math.round(q.beltRocks * 0.16));
+  const trojanSwarm = makeInstancedSwarm({
+    geometry: makeRockGeometry(909, 0),
+    color: 0x86a077,
+    count: trojCount,
+    brightness: 0.26,
+    sample: () => {
+      const r = 76 + rand() * 4;
+      return {
+        r, a0: jupiterAngle0 + Math.PI / 3 + gauss() * 0.38, w: 7 / Math.pow(r, 1.5),
+        y: (rand() - 0.5) * 0.6,
+        s: 0.05 + rand() * 0.04,
+        rx: rand() * TAU, rz: rand() * TAU, wx: (rand() - 0.5) * 2.0, wz: (rand() - 0.5) * 2.0
+      };
+    }
+  });
+  group.add(trojanSwarm.im);
+  swarms.push(trojanSwarm);
+
+  const greekSwarm = makeInstancedSwarm({
+    geometry: makeRockGeometry(910, 0),
+    color: 0x8fae7a,
+    count: trojCount,
+    brightness: 0.26,
+    sample: () => {
+      const r = 76 + rand() * 4;
+      return {
+        r, a0: jupiterAngle0 - Math.PI / 3 + gauss() * 0.38, w: 7 / Math.pow(r, 1.5),
+        y: (rand() - 0.5) * 0.6,
+        s: 0.05 + rand() * 0.04,
+        rx: rand() * TAU, rz: rand() * TAU, wx: (rand() - 0.5) * 2.0, wz: (rand() - 0.5) * 2.0
+      };
+    }
+  });
+  group.add(greekSwarm.im);
+  swarms.push(greekSwarm);
+
   // ── 柯伊伯带（真实 30~50 AU）：冰质小天体环，填充外太阳系 ──
-  const kuiperCount = Math.round(q.beltDust * 0.8);
+  // 柯伊伯带半径跨度（260）远大于主带（15），要让它看起来成带而非稀疏散点，
+  // 数量需按面积放大。detail=0 低模几何体实例化成本极低，可承载数万量级。
+  const kuiperCount = Math.round(q.beltDust * 2.5);
   const kuiperSwarm = makeInstancedSwarm({
     geometry: makeRockGeometry(808, 0),
     color: 0x9fb0c4,
     count: kuiperCount,
-    brightness: 0.3,
+    brightness: 0.34,
     sample: () => {
-      const r = 900 + rand() * 600; // 柯伊伯带 30~50 AU
+      const r = 480 + rand() * 260; // 柯伊伯带 30~50 AU
       return {
-        r, a0: rand() * TAU, w: 20 / Math.pow(r, 1.5),
-        y: (rand() - 0.5) * 30,
-        s: 0.02 + Math.pow(rand(), 2.0) * 0.05,
+        r, a0: rand() * TAU, w: 7 / Math.pow(r, 1.5),
+        y: (rand() - 0.5) * 16,
+        s: 0.06 + Math.pow(rand(), 2.0) * 0.16,
         rx: rand() * TAU, rz: rand() * TAU, wx: (rand() - 0.5) * 2.0, wz: (rand() - 0.5) * 2.0
       };
     }
@@ -453,10 +652,12 @@ export function createSolarSystem() {
 
   // ── 彗星：高偏心椭圆轨道 + 朝背阳方向的动态彗尾（尘埃尾 + 离子尾） ──
   const comets = [];
+  // 彗核真实尺度 ~5km，×700 后约 0.035；轨道颜色各异便于区分
   const cometDefs = [
-    { a: 900, e: 0.85, inc: 12, node: 40, varpi: 200 * DEG, n: K / Math.pow(900, 1.5) * 1.3, size: 90 },
-    { a: 1300, e: 0.9, inc: 28, node: 130, varpi: 320 * DEG, n: K / Math.pow(1300, 1.5) * 1.2, size: 75 },
-    { a: 700, e: 0.75, inc: 5, node: 300, varpi: 80 * DEG, n: K / Math.pow(700, 1.5) * 1.5, size: 66 }];
+    { a: 520, e: 0.85, inc: 12, node: 40, varpi: 200 * DEG, n: K / Math.pow(520, 1.5) * 1.3, size: 0.055, color: 0x6fd8ff },
+    { a: 700, e: 0.9, inc: 28, node: 130, varpi: 320 * DEG, n: K / Math.pow(700, 1.5) * 1.2, size: 0.048, color: 0xffd86f },
+    { a: 430, e: 0.75, inc: 5, node: 300, varpi: 80 * DEG, n: K / Math.pow(430, 1.5) * 1.5, size: 0.04, color: 0xff8fa8 }
+  ];
   for (let ci = 0; ci < cometDefs.length; ci++) {
     const cd = cometDefs[ci];
     const holder = new THREE.Group();
@@ -471,8 +672,13 @@ export function createSolarSystem() {
     const coma = new THREE.Sprite(new THREE.SpriteMaterial({
       map: glowTexture('190,220,255'), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.75
     }));
-    coma.scale.set(cd.size * 7, cd.size * 7, 1);
+    coma.scale.setScalar(cd.size * 24);
     holder.add(coma);
+    // 彗星轨道线（独立颜色，与行星轨道区分）
+    group.add(new THREE.LineLoop(
+      new THREE.BufferGeometry().setFromPoints(ellipsePoints(cd.a, cd.e, cd.varpi, Math.min(4096, Math.max(1024, Math.round(cd.a * 3))), cd.inc * DEG, cd.node * DEG)),
+      new THREE.LineBasicMaterial({ color: cd.color, transparent: true, opacity: 0.55 })
+    ));
     // 彗尾：纯粒子方案——900 个微小粒子沿尾轴指数扩散，加法混合自然形成柔和渐隐尾形
     // （锥体网格方案失败：实心面片看起来像塑料片，真实彗尾本就是无数颗粒）
     const tailN = 900;
@@ -482,7 +688,7 @@ export function createSolarSystem() {
     tailGeo.setAttribute('position', new THREE.BufferAttribute(tailPos, 3));
     tailGeo.setAttribute('color', new THREE.BufferAttribute(tailCol, 3));
     const tail = new THREE.Points(tailGeo, new THREE.PointsMaterial({
-      size: 0.045, map: softDotTexture(), vertexColors: true, transparent: true,
+      size: cd.size * 1.6, map: softDotTexture(), vertexColors: true, transparent: true,
       opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true
     }));
     holder.add(tail);
@@ -496,8 +702,7 @@ export function createSolarSystem() {
     // 彗尾粒子种子
     const tailSeeds = [];
     for (let i = 0; i < tailN; i++) tailSeeds.push({ o: rand(), s: 0.5 + rand(), ph: rand() * TAU });
-    comets.push({ holder, tail, tailPos, tailCol, tailSeeds, tailN, coma, ...cd, M0: rand() * TAU });
-  }
+    comets.push({ holder, tail, tailPos, tailCol, tailSeeds, tailN, coma, ...cd, M0: rand() * TAU });}
 
   // LOD 状态：按相机距离分层更新实例（近全量/中半量/远 1/4 且隔帧）
   let lodLevel = -1;
@@ -510,7 +715,7 @@ export function createSolarSystem() {
     dynamics,
     info: {
       title: '太阳系 Solar System',
-      desc: '比例标定：行星轨道为真实距离（1 AU = 30 单位），天体半径 ×700（地球 0.9, 木星 9.8, 太阳 9）。水星近日点 11.1 安全大于太阳半径。小行星带 2.2~3.2 AU，柯伊伯带 30~50 AU。'
+      desc: '比例标定：行星轨道为真实距离（1 AU = 15 单位），天体半径 ×700（地球 1.17, 木星 12.7, 太阳 4.5）。行星保持真实大小比例；为显示内侧行星，太阳盘相对缩小，故木星视直径大于太阳盘（仅为视觉可读性）。水星近日点 5.6 安全大于太阳半径。小行星带 2.2~3.2 AU（含柯克伍德共振空隙，呈结节状分布），木星特洛伊群/希腊群位于其拉格朗日 L4/L5 点，另有 3:2 共振的希尔达群（随木星共转的旋转三角形，物质在指向木星 L3/L4/L5 的三个角堆叠）；柯伊伯带 30~50 AU。'
     },
     update(t, simDt, rawDt, camera) {
       for (const m of dynamics) m.uniforms.uTime.value = t;
@@ -524,7 +729,7 @@ export function createSolarSystem() {
       frameCount++;
       // 带中心距相机（小行星带在原点附近，半径 26）
       const camDist = camera ? camera.position.length() : 0;
-      const newLod = camDist < 45000 ? 0 : camDist < 120000 ? 1 : 2;
+      const newLod = camDist < 4000 ? 0 : camDist < 15000 ? 1 : 2;
       if (newLod !== lodLevel) {
         lodLevel = newLod;
         // 切档时全量刷新一次，避免跳变
@@ -554,10 +759,11 @@ export function createSolarSystem() {
       }
 
       // 靠近土星时淡出光滑环底板，突出粒子冰砾（更早淡出，中景即见颗粒）
+      // 使底板在贴近土星（d≤12，即缩放下限处）完全透明，露出「无数冰晶」的实例颗粒
       if (saturnRingMat && saturnHolder && camera) {
         _wp.setFromMatrixPosition(saturnHolder.matrixWorld);
         const d = camera.position.distanceTo(_wp);
-        saturnRingMat.opacity = THREE.MathUtils.clamp((d - 9) / 12, 0.0, 1);
+        saturnRingMat.opacity = THREE.MathUtils.clamp((d - 12) / 10, 0.0, 1);
       }
       // 行星信标：远处亮、近处淡出（不干扰近景观察）
       if (camera) {
