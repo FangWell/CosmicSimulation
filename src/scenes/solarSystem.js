@@ -447,34 +447,54 @@ export function createSolarSystem() {
   keplerState(jp.a, jp.e, jp.varpi, jupiterMover.M0, _jupPos, jp.inc * DEG, jp.node * DEG);
   const jupiterAngle0 = Math.atan2(_jupPos.z, _jupPos.x);
 
-  // 角向聚簇中心（主带各层共享 → 疏密不均的结节状碎石带）
+  // 角向聚簇中心：真实主带并非均匀圆环，而是由若干"小行星家族"（主核高度堆积）
+  // 与弥漫背景组成。给每个聚簇一个权重，主核窄而密、次级稍宽而稀，形成明显疏密对比。
   const CLUMPS = [];
-  for (let i = 0; i < 9; i++) CLUMPS.push({ c: rand() * TAU, w: 0.18 + rand() * 0.42 });
+  let clumpWgt = 0;
+  for (let i = 0; i < 4; i++) { // 主家族核：窄、密
+    const wgt = 0.55 + rand() * 0.45;
+    CLUMPS.push({ c: rand() * TAU, w: 0.10 + rand() * 0.12, wgt });
+    clumpWgt += wgt;
+  }
+  for (let i = 0; i < 5; i++) { // 次级家族：稍宽、较稀
+    const wgt = 0.18 + rand() * 0.30;
+    CLUMPS.push({ c: rand() * TAU, w: 0.22 + rand() * 0.26, wgt });
+    clumpWgt += wgt;
+  }
   const BELT_GAPS = [];
   for (let i = 0; i < 4; i++) BELT_GAPS.push({ c: rand() * TAU, w: 0.10 + rand() * 0.16 });
 
   const angDist = (a, b) => { const d = ((a - b) % TAU + TAU) % TAU; return Math.min(d, TAU - d); };
   const gauss = () => rand() + rand() + rand() - 1.5; // ~N(0,1) 近似
 
-  // 非均匀主带角向：70% 落入角向结节，30% 弥漫背景，并避开稀疏空洞
+  // 非均匀主带角向：72% 按权重落入家族核（主核更密），28% 弥漫背景并避开家族核心
   function beltAngle() {
-    if (rand() < 0.7) {
-      const cl = CLUMPS[(rand() * CLUMPS.length) | 0];
-      return cl.c + gauss() * cl.w;
+    if (rand() < 0.72) {
+      let t = rand() * clumpWgt;
+      for (const cl of CLUMPS) {
+        t -= cl.wgt;
+        if (t <= 0) return cl.c + gauss() * cl.w;
+      }
+      return CLUMPS[0].c + gauss() * CLUMPS[0].w;
     }
     for (let k = 0; k < 8; k++) {
       const a = rand() * TAU;
+      let inCore = false;
+      for (const cl of CLUMPS) if (angDist(a, cl.c) < cl.w * 0.8) { inCore = true; break; }
       let gap = false;
       for (const g of BELT_GAPS) if (angDist(a, g.c) < g.w) { gap = true; break; }
-      if (!gap) return a;
+      if (!inCore && !gap) return a;
     }
     return rand() * TAU;
   }
-  // 径向采样：2.2~3.2 AU（33~48），留出约 2.5 AU 的 3:1 柯克伍德缝与边缘稀疏带
+  // 径向采样：2.2~3.2 AU（33~48），留出 3:1 / 5:2 / 7:3 柯克伍德共振缝与边缘稀疏带，
+  // 呈现真实主带的径向"分层+空洞"结构。
   function beltRadius() {
-    for (let k = 0; k < 8; k++) {
+    for (let k = 0; k < 10; k++) {
       const r = BELT_IN + rand() * (BELT_OUT - BELT_IN);
-      if (r > 36.8 && r < 38.2 && rand() < 0.75) continue; // 3:1 柯克伍德缝
+      if (r > 36.4 && r < 38.6 && rand() < 0.85) continue; // 3:1 共振缝 (~2.5AU)
+      if (r > 41.6 && r < 43.0 && rand() < 0.6) continue;  // 5:2 共振缝 (~2.82AU)
+      if (r > 43.8 && r < 44.9 && rand() < 0.5) continue;  // 7:3 共振缝 (~2.95AU)
       if (r > 44.6 && r < 46.0 && rand() < 0.5) continue;  // 外缘稀疏
       return r;
     }
@@ -628,9 +648,55 @@ export function createSolarSystem() {
   group.add(greekSwarm.im);
   swarms.push(greekSwarm);
 
-  // ── 柯伊伯带（真实 30~50 AU）：冰质小天体环，填充外太阳系 ──
-  // 柯伊伯带半径跨度（260）远大于主带（15），要让它看起来成带而非稀疏散点，
-  // 数量需按面积放大。detail=0 低模几何体实例化成本极低，可承载数万量级。
+  // ── 柯伊伯带（真实 30~50 AU）：冷/热经典带 + 共振群 + 角向结节，非均匀环 ──
+  // 真实柯伊伯带并非均匀圆环，而是由不同种群叠成：冷经典带（低倾角→薄而密）、
+  // 热经典带（高倾角→厚而散）、冥族（3:2）、Twotino（2:1）等共振群，并在各处
+  // 存在密度起伏与角向疏密，而非一圈等宽的尘埃环。
+  const KUIPER_BANDS = [
+    { r: 592, w: 10, th: 4, p: 0.14 }, // 冥族 3:2 共振 (~39.5AU)
+    { r: 640, w: 14, th: 3, p: 0.22 }, // 冷经典带 (~42.7AU) 低倾角→薄而密
+    { r: 668, w: 22, th: 8, p: 0.20 }, // 热经典带 (~44.5AU) 高倾角→厚而散
+    { r: 700, w: 16, th: 6, p: 0.16 }, // 经典带外缘 (~46.7AU)
+    { r: 718, w: 8,  th: 5, p: 0.12 }, // Twotino 2:1 (~47.9AU)
+    { r: 738, w: 12, th: 9, p: 0.16 }  // 散射盘 / 外缘 (~49.2AU)
+  ];
+  let kuiperBandTotal = 0;
+  for (const b of KUIPER_BANDS) kuiperBandTotal += b.p;
+  const kuiperClumps = [];
+  let kuiperClumpWgt = 0;
+  for (let i = 0; i < 6; i++) {
+    const wgt = 0.4 + rand() * 0.6;
+    kuiperClumps.push({ c: rand() * TAU, w: 0.25 + rand() * 0.40, wgt });
+    kuiperClumpWgt += wgt;
+  }
+  // 按权重选一个径向带，再用高斯偏离该带中心 → 径向密度峰/谷
+  function kuiperRadius() {
+    let t = rand() * kuiperBandTotal;
+    for (const b of KUIPER_BANDS) {
+      t -= b.p;
+      if (t <= 0) return b.r + gauss() * b.w;
+    }
+    return 700;
+  }
+  function kuiperThickness() {
+    let t = rand() * kuiperBandTotal;
+    for (const b of KUIPER_BANDS) {
+      t -= b.p;
+      if (t <= 0) return b.th;
+    }
+    return 6;
+  }
+  function kuiperAngle() {
+    if (rand() < 0.65) {
+      let t = rand() * kuiperClumpWgt;
+      for (const c of kuiperClumps) {
+        t -= c.wgt;
+        if (t <= 0) return c.c + gauss() * c.w;
+      }
+      return kuiperClumps[0].c + gauss() * kuiperClumps[0].w;
+    }
+    return rand() * TAU;
+  }
   const kuiperCount = Math.round(q.beltDust * 2.5);
   const kuiperSwarm = makeInstancedSwarm({
     geometry: makeRockGeometry(808, 0),
@@ -638,10 +704,10 @@ export function createSolarSystem() {
     count: kuiperCount,
     brightness: 0.34,
     sample: () => {
-      const r = 480 + rand() * 260; // 柯伊伯带 30~50 AU
+      const r = kuiperRadius();
       return {
-        r, a0: rand() * TAU, w: 7 / Math.pow(r, 1.5),
-        y: (rand() - 0.5) * 16,
+        r, a0: kuiperAngle(), w: 7 / Math.pow(r, 1.5),
+        y: gauss() * kuiperThickness(),
         s: 0.06 + Math.pow(rand(), 2.0) * 0.16,
         rx: rand() * TAU, rz: rand() * TAU, wx: (rand() - 0.5) * 2.0, wz: (rand() - 0.5) * 2.0
       };
