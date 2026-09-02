@@ -194,9 +194,20 @@ function updateSwarm(sw, t, fraction, phase) {
   const n = Math.max(1, Math.round(1 / fraction));
   for (const d of sw.data) {
     if (d.idx % n !== phase % n) continue;
-    const a = d.a0 + d.w * t;
-    _pos.set(Math.cos(a) * d.r, d.y, Math.sin(a) * d.r);
-    _eu.set(d.rx + d.wx * t, a, d.rz + d.wz * t);
+    let yRot;
+    if (d.e !== undefined) {
+      // 开普勒轨道：平近点角匀速推进，而真近点角/半径随偏心率变化 → 变角速度
+      // （近日点快、远日点慢）。远日点的慢速正是希尔达群在三"角"堆叠的成因。
+      keplerState(d.a, d.e, d.varpi + (d.varpiW || 0) * t, d.M0 + d.n * t, _pos);
+      _pos.y = d.y || 0;
+      yRot = Math.atan2(_pos.z, _pos.x);
+    } else {
+      // 行星环等近圆结构：保持匀速圆轨道
+      const a = d.a0 + d.w * t;
+      _pos.set(Math.cos(a) * d.r, d.y, Math.sin(a) * d.r);
+      yRot = a;
+    }
+    _eu.set(d.rx + d.wx * t, yRot, d.rz + d.wz * t);
     _q.setFromEuler(_eu);
     _scl.setScalar(d.s);
     _m4.compose(_pos, _q, _scl);
@@ -467,6 +478,16 @@ export function createSolarSystem() {
   const angDist = (a, b) => { const d = ((a - b) % TAU + TAU) % TAU; return Math.min(d, TAU - d); };
   const gauss = () => rand() + rand() + rand() - 1.5; // ~N(0,1) 近似
 
+  // 把(半长轴 a, 偏心率 e, 目标初始黄经 theta0)转为开普勒轨道根数。
+  // 随机相位 E0 表示"此刻在轨道上哪一点"，使 t=0 时黄经=theta0，随后以真近点角
+  // 变角速度公转（近日快、远日慢），从而满足真实小天体"非匀速"的轨道运动。
+  function orbitalElements(a, e, theta0) {
+    const E0 = rand() * TAU;
+    const M0 = E0 - e * Math.sin(E0);
+    const nu0 = 2 * Math.atan2(Math.sqrt(1 + e) * Math.sin(E0 / 2), Math.sqrt(1 - e) * Math.cos(E0 / 2));
+    return { a, e, varpi: theta0 - nu0, M0, n: 7 / Math.pow(a, 1.5) };
+  }
+
   // 非均匀主带角向：72% 按权重落入家族核（主核更密），28% 弥漫背景并避开家族核心
   function beltAngle() {
     if (rand() < 0.72) {
@@ -505,9 +526,9 @@ export function createSolarSystem() {
   const rockGeos = [makeRockGeometry(101), makeRockGeometry(202), makeRockGeometry(303)];
   const perMesh = Math.ceil(q.beltRocks / rockGeos.length);
   const beltSample = () => {
-    const r = beltRadius();
+    const a = beltRadius();
     return {
-      r, a0: beltAngle(), w: 7 / Math.pow(r, 1.5),
+      ...orbitalElements(a, 0.02 + rand() * 0.06, beltAngle()),
       y: (rand() - 0.5) * 1.2,
       s: 0.04 + Math.pow(rand(), 2.8) * 0.10,
       rx: rand() * TAU, rz: rand() * TAU, wx: (rand() - 0.5) * 2.4, wz: (rand() - 0.5) * 2.4
@@ -533,9 +554,9 @@ export function createSolarSystem() {
     count: bigCount,
     brightness: 0.2,
     sample: () => {
-      const r = 36 + rand() * 11;
+      const a = 36 + rand() * 11;
       return {
-        r, a0: beltAngle(), w: 7 / Math.pow(r, 1.5),
+        ...orbitalElements(a, 0.04 + rand() * 0.08, beltAngle()),
         y: (rand() - 0.5) * 0.9,
         s: 0.10 + rand() * 0.06,
         rx: rand() * TAU, rz: rand() * TAU, wx: (rand() - 0.5) * 1.2, wz: (rand() - 0.5) * 1.2
@@ -552,9 +573,9 @@ export function createSolarSystem() {
     count: q.beltDust,
     brightness: 0.25,
     sample: () => {
-      const r = beltRadius();
+      const a = beltRadius();
       return {
-        r, a0: beltAngle(), w: 7 / Math.pow(r, 1.5),
+        ...orbitalElements(a, 0.02 + rand() * 0.06, beltAngle()),
         y: (rand() - 0.5) * 0.9,
         s: 0.02 + Math.pow(rand(), 1.7) * 0.04,
         rx: rand() * TAU, rz: rand() * TAU, wx: (rand() - 0.5) * 3.0, wz: (rand() - 0.5) * 3.0
@@ -564,43 +585,30 @@ export function createSolarSystem() {
   group.add(pebbleSwarm.im);
   swarms.push(pebbleSwarm);
 
-  // ── 希尔达群（3:2 共振）：旋转三角星形聚簇，把均匀圆环改成真实的"三角形"分布 ──
-  // 真实 Hilda 群在与木星共转的参考系中构成近似等边三角形：
-  //   三个"角"指向木星 L4(+60°)、L5(-60°)、L3(180°) 方向，彼此相隔 120°；
-  //   角为拱点/近日点（远离太阳 ~4.2 AU），物质在此堆叠（密集）；
-  //   边为近拱点（~3.5 AU），轻微外凸、约 1 AU 宽，较稀疏；
-  //   整群以木星平均角速度 nJ 共转，故在惯性系中呈现"随木星旋转的三角形"。
+  // ── 希尔达群（3:2 共振）：真实开普勒轨道，三"角"堆叠由变角速度自发形成 ──
+  // 真实 Hilda 群每颗天体走一条偏心椭圆，远日点(aphelion)指向木星周围并与木星共转。
+  // 由于开普勒第二定律，远日点处角速度最小、停留时间最长 → 物质自然在
+  // 指向 L3/L4/L5 的三个"角"堆叠。堆叠不再是"预先摆好再整体旋转"，而是由
+  // "非匀速运动"这一动力学成因实时涌现。轨道周期为木星的 2/3（3:2 共振）。
   const nJ = 7 / Math.pow(78, 1.5); // 木星平均角速度（K=7, a=78）
   const HILDA_APEX = [Math.PI / 3, -Math.PI / 3, Math.PI]; // L4, L5, L3 相对木星黄经
-  const HILDA_RAPEX = 63;  // 角（拱点）距日半径 ≈ 4.2 AU
-  const HILDA_DIP = 11;    // 边中点向内收量 → 近拱点 ≈ 3.47 AU（边比弦更凸）
-  const hildaCount = Math.max(120, Math.round(q.beltDust * 0.10));
+  const hildaCount = Math.max(140, Math.round(q.beltDust * 0.10));
   const hildaSwarm = makeInstancedSwarm({
     geometry: makeRockGeometry(606, 1),
     color: 0x7f9a6e,
     count: hildaCount,
     brightness: 0.28,
     sample: () => {
-      let aRel, rRel;
-      if (rand() < 0.68) {
-        // 角：物质堆叠（密集，角部比边宽 20~40%）
-        const apex = HILDA_APEX[(rand() * 3) | 0];
-        aRel = apex + gauss() * 0.18;
-        rRel = HILDA_RAPEX + gauss() * 1.4;
-      } else {
-        // 边：连接相邻顶点，轻微凸弧，越靠角越密
-        const i = (rand() * 3) | 0;
-        const a0 = HILDA_APEX[i], a1 = HILDA_APEX[(i + 1) % 3];
-        let t = rand();
-        if (rand() < 0.6) t = rand() < 0.5 ? rand() * 0.35 : 1 - rand() * 0.35;
-        let da = a1 - a0;
-        if (da > Math.PI) da -= TAU;
-        if (da < -Math.PI) da += TAU;
-        aRel = a0 + da * t + Math.sin(t * Math.PI) * 0.06; // 轻微外凸
-        rRel = HILDA_RAPEX - HILDA_DIP * Math.sin(t * Math.PI) + gauss() * 0.9;
-      }
+      // 每颗希尔达体：半长轴≈3.97 AU（3:2 共振），中高偏心率，远日点指向某一共振角。
+      // 由于开普勒第二定律，轨道在远日点（即"角"）停留最久、最近日点掠过最快，
+      // 因此均匀轨道相位下物质的时均密度在三个"角"自然堆积 → 三角形由动力学自发形成。
+      const apex = HILDA_APEX[(rand() * 3) | 0];
+      const a = 59.5 + gauss() * 1.2;                       // ≈3.97 AU 共振半长轴
+      const e = 0.15 + rand() * 0.10;                       // 中高偏心率 → 角部停留显著（三角形明显）
+      const M0 = rand() * TAU;                              // 均匀轨道相位，密度由变角速度自然形成
+      const varpi = jupiterAngle0 + apex - Math.PI + gauss() * 0.09; // 远日点(倒拱点)指向共振角
       return {
-        r: rRel, a0: jupiterAngle0 + aRel, w: nJ,
+        a, e, varpi, M0, varpiW: nJ, n: 7 / Math.pow(a, 1.5), // n≈1.5nJ：随木星共振共转
         y: (rand() - 0.5) * 0.7,
         s: 0.05 + Math.pow(rand(), 2.0) * 0.05,
         rx: rand() * TAU, rz: rand() * TAU, wx: (rand() - 0.5) * 2.0, wz: (rand() - 0.5) * 2.0
@@ -618,9 +626,9 @@ export function createSolarSystem() {
     count: trojCount,
     brightness: 0.26,
     sample: () => {
-      const r = 76 + rand() * 4;
+      const a = 76 + rand() * 4;
       return {
-        r, a0: jupiterAngle0 + Math.PI / 3 + gauss() * 0.38, w: 7 / Math.pow(r, 1.5),
+        ...orbitalElements(a, 0.02 + rand() * 0.06, jupiterAngle0 + Math.PI / 3 + gauss() * 0.38),
         y: (rand() - 0.5) * 0.6,
         s: 0.05 + rand() * 0.04,
         rx: rand() * TAU, rz: rand() * TAU, wx: (rand() - 0.5) * 2.0, wz: (rand() - 0.5) * 2.0
@@ -636,9 +644,9 @@ export function createSolarSystem() {
     count: trojCount,
     brightness: 0.26,
     sample: () => {
-      const r = 76 + rand() * 4;
+      const a = 76 + rand() * 4;
       return {
-        r, a0: jupiterAngle0 - Math.PI / 3 + gauss() * 0.38, w: 7 / Math.pow(r, 1.5),
+        ...orbitalElements(a, 0.02 + rand() * 0.06, jupiterAngle0 - Math.PI / 3 + gauss() * 0.38),
         y: (rand() - 0.5) * 0.6,
         s: 0.05 + rand() * 0.04,
         rx: rand() * TAU, rz: rand() * TAU, wx: (rand() - 0.5) * 2.0, wz: (rand() - 0.5) * 2.0
@@ -704,9 +712,9 @@ export function createSolarSystem() {
     count: kuiperCount,
     brightness: 0.34,
     sample: () => {
-      const r = kuiperRadius();
+      const a = kuiperRadius();
       return {
-        r, a0: kuiperAngle(), w: 7 / Math.pow(r, 1.5),
+        ...orbitalElements(a, 0.01 + rand() * 0.05, kuiperAngle()),
         y: gauss() * kuiperThickness(),
         s: 0.06 + Math.pow(rand(), 2.0) * 0.16,
         rx: rand() * TAU, rz: rand() * TAU, wx: (rand() - 0.5) * 2.0, wz: (rand() - 0.5) * 2.0
