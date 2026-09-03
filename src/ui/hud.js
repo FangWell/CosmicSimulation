@@ -155,6 +155,25 @@ export function createHUD(app) {
     };
   }
 
+  // ── 可收缩面板 ──
+  function wireCollapsible(panelId, tabId) {
+    const panel = $(panelId);
+    const tab = $(tabId);
+    if (!panel || !tab) return;
+    document.querySelectorAll(`.panel-toggle[data-panel="${panelId}"]`).forEach((btn) => {
+      btn.addEventListener('click', () => {
+        panel.classList.add('collapsed');
+        tab.hidden = false;
+      });
+    });
+    tab.addEventListener('click', () => {
+      panel.classList.remove('collapsed');
+      tab.hidden = true;
+    });
+  }
+  wireCollapsible('bodyPanel', 'bodyPanelTab');
+  wireCollapsible('infoPanel', 'infoPanelTab');
+
   // 默认进入太阳系
   app.switchScene('solar');
 }

@@ -11,6 +11,10 @@
 
     <div id="hud">
       <div id="bodyPanel" class="panel">
+        <div class="panel-head">
+          <span class="panel-title">天体目录</span>
+          <button class="panel-toggle" data-panel="bodyPanel" title="收起">⟨</button>
+        </div>
         <input id="bodySearch" type="text" placeholder="搜索天体…" autocomplete="off" />
         <ul id="bodyList"></ul>
       </div>
@@ -44,10 +48,17 @@
       </div>
 
       <div id="infoPanel" class="panel">
+        <div class="panel-head">
+          <span class="panel-title">天体介绍</span>
+          <button class="panel-toggle" data-panel="infoPanel" title="收起">⟨</button>
+        </div>
         <h3 id="infoTitle">太阳系</h3>
         <p id="infoDesc"></p>
         <p class="hint">🖱️ 左键拖动旋转 · 滚轮缩放 · 点击天体聚焦查看 · Esc 返回全景</p>
       </div>
+
+      <button id="bodyPanelTab" class="side-tab left-tab" title="展开天体列表" hidden>☰ 天体</button>
+      <button id="infoPanelTab" class="side-tab right-tab" title="展开天体介绍" hidden>ℹ</button>
     </div>
 
     <div id="loading">正在初始化宇宙 …</div>
